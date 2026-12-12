@@ -18,6 +18,7 @@ def test_src_imports():
     modules = [
         "src.hand_tracker",
         "src.features",
+        "src.settings",
         "src.recorder",
         "src.trainer",
         "src.recognizer",
