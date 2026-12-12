@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MudraForge: Comprehensive Project Architecture & Folder Structure Guide</title>
+<style>
+  @page {
+    size: A4;
+    margin: 1.8cm 1.5cm 1.8cm 1.5cm;
+    @bottom-center {
+      content: counter(page);
+    }
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #1f2937;
+    line-height: 1.55;
+    font-size: 13px;
+    margin: 0;
+    padding: 0;
+  }
+  h1 {
+    color: #111827;
+    font-size: 24px;
+    border-bottom: 2px solid #2563eb;
+    padding-bottom: 8px;
+    margin-top: 0;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    color: #4b5563;
+    font-size: 14px;
+    margin-bottom: 20px;
+    font-weight: 500;
+  }
+  h2 {
+    color: #1e40af;
+    font-size: 17px;
+    border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 4px;
+    margin-top: 24px;
+    margin-bottom: 10px;
+  }
+  h3 {
+    color: #374151;
+    font-size: 14px;
+    margin-top: 14px;
+    margin-bottom: 6px;
+  }
+  .pipeline-box {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    padding: 12px 16px;
+    font-family: "Cascadia Code", Consolas, Monaco, monospace;
+    font-size: 12px;
+    color: #1e3a8a;
+    margin-bottom: 20px;
+  }
+  .tree-box {
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    padding: 14px;
+    font-family: "Cascadia Code", Consolas, Monaco, monospace;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: #111827;
+    white-space: pre;
+    margin-bottom: 20px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0 20px 0;
+    font-size: 12px;
+  }
+  th, td {
+    border: 1px solid #d1d5db;
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background-color: #f3f4f6;
+    color: #111827;
+    font-weight: 600;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  .badge-core { background: #dbeafe; color: #1e40af; }
+  .badge-ui { background: #fef3c7; color: #92400e; }
+  .badge-cfg { background: #e0e7ff; color: #3730a3; }
+  .badge-test { background: #dcfce7; color: #166534; }
+  .badge-dir { background: #f3f4f6; color: #4b5563; }
+  code {
+    background: #f3f4f6;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 11.5px;
+    color: #b91c1c;
+  }
+  .file-section {
+    page-break-inside: avoid;
+    margin-bottom: 16px;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    padding: 12px 14px;
+    background: #ffffff;
+  }
+  .file-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #f3f4f6;
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+  }
+  .file-title {
+    font-weight: 700;
+    font-size: 13.5px;
+    color: #111827;
+    font-family: "Cascadia Code", Consolas, monospace;
+  }
+  .section-label {
+    font-weight: 600;
+    color: #4b5563;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-top: 6px;
+    margin-bottom: 2px;
+  }
+  ul {
+    margin: 4px 0 8px 18px;
+    padding: 0;
+  }
+  li {
+    margin-bottom: 3px;
+  }
+  .footer-note {
+    font-size: 11px;
+    color: #6b7280;
+    text-align: center;
+    border-top: 1px solid #e5e7eb;
+    padding-top: 8px;
+    margin-top: 30px;
+  }
+</style>
+</head>
+<body>
+
+<h1>MudraForge: Architecture & Folder Structure Guide</h1>
+<div class="subtitle">A User-Trainable Hand-Gesture Control System &bull; Project Blueprint & File Directory</div>
+
+<div class="pipeline-box">
+  <strong>System Execution Pipeline:</strong><br>
+  Webcam Feed &rarr; MediaPipe Hands (21 3D Landmarks) &rarr; Wrist-Relative Normalized 63-D Vector &rarr; Scikit-Learn Classifier &rarr; Temporal Window Prediction Smoother &rarr; OS Action Dispatcher (pyautogui / pycaw)
+</div>
+
+<h2>1. Complete Repository Hierarchy</h2>
+<div class="tree-box">mudraforge/
+├── .gitignore               # Excludes virtual envs, caches, OS artifacts, and temporary files
+├── LICENSE                  # MIT open-source license specification
+├── README.md                # Project landing documentation, setup instructions, and architecture
+├── requirements.txt         # Pinned production and development dependencies
+├── app.py                   # Main entry point for the real-time live gesture desktop application
+├── dashboard.py             # Streamlit dashboard for data exploration, model training, and metrics
+├── config/
+│   └── mapping.json         # Runtime gesture-to-action bindings and safety arming configurations
+├── data/                    # Storage directory for captured gesture samples and CSV feature sets
+│   └── .gitkeep
+├── docs/                    # Architecture guides, system diagrams, and project documentation
+│   └── .gitkeep
+├── models/                  # Serialized machine learning models and scaler artifacts (.joblib, .pkl)
+│   └── .gitkeep
+├── results/                 # Evaluation reports, confusion matrices, and benchmark graphs
+│   └── .gitkeep
+├── scripts/
+│   └── check_env.py         # Hardware camera diagnostics and dependency verification tool
+├── src/                     # Core system library containing all pipeline modules
+│   ├── __init__.py          # Python package initializer
+│   ├── actions.py           # Keyboard/mouse/volume actuation and safety arming controller
+│   ├── features.py          # 21-landmark coordinate translation, scaling, and vectorization (63-D)
+│   ├── hand_tracker.py      # OpenCV camera loop and MediaPipe Hands landmark detector
+│   ├── recognizer.py        # Real-time inference engine and temporal prediction smoother
+│   ├── recorder.py          # Labeled gesture capture engine for dataset creation
+│   └── trainer.py           # Classifier training, hyperparameter optimization, and model export
+└── tests/
+    └── test_smoke.py        # Automated smoke test suite ensuring system integrity</div>
+
+<h2>2. Directory Modules & Evidence Repositories</h2>
+<table>
+  <thead>
+    <tr>
+      <th style="width: 20%;">Directory</th>
+      <th style="width: 15%;">Role</th>
+      <th style="width: 30%;">Current Contents</th>
+      <th style="width: 35%;">Future Contents & Purpose</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>config/</code></td>
+      <td><span class="badge badge-cfg">Configuration</span></td>
+      <td><code>mapping.json</code> defining default gesture keys.</td>
+      <td>User configuration files, hotkey mappings, custom camera indices, sensitivity thresholds, and arming hold durations.</td>
+    </tr>
+    <tr>
+      <td><code>data/</code></td>
+      <td><span class="badge badge-dir">Evidence / Data</span></td>
+      <td><code>.gitkeep</code> keeping directory tracked.</td>
+      <td>Raw captured landmark coordinates (JSON/CSV), segmented train/test gesture datasets, and user-recorded custom gesture sessions.</td>
+    </tr>
+    <tr>
+      <td><code>models/</code></td>
+      <td><span class="badge badge-dir">Artifacts</span></td>
+      <td><code>.gitkeep</code> keeping directory tracked.</td>
+      <td>Trained Random Forest, SVM, or MLP models serialized via <code>joblib</code> (e.g. <code>gesture_rf_model.joblib</code>), label encoders, and feature scalers.</td>
+    </tr>
+    <tr>
+      <td><code>results/</code></td>
+      <td><span class="badge badge-dir">Evaluation</span></td>
+      <td><code>.gitkeep</code> keeping directory tracked.</td>
+      <td>Confusion matrices (PNG), classification reports (F1/Precision/Recall), latency benchmarks, and accuracy progression curves.</td>
+    </tr>
+    <tr>
+      <td><code>docs/</code></td>
+      <td><span class="badge badge-dir">Documentation</span></td>
+      <td><code>.gitkeep</code> and PDF architectural guides.</td>
+      <td>Project report, system architecture diagrams, user manuals, and academic project submission deliverables.</td>
+    </tr>
+    <tr>
+      <td><code>src/</code></td>
+      <td><span class="badge badge-core">Core Logic</span></td>
+      <td>Clean module stubs adhering to interfaces.</td>
+      <td>The heart of the system containing all computer vision, ML, normalization, and OS integration code.</td>
+    </tr>
+    <tr>
+      <td><code>tests/</code></td>
+      <td><span class="badge badge-test">Testing</span></td>
+      <td>Automated smoke tests (<code>test_smoke.py</code>).</td>
+      <td>Comprehensive unit tests for mathematical transformations, mocking webcam inputs, and validating recognition smoothing logic.</td>
+    </tr>
+    <tr>
+      <td><code>scripts/</code></td>
+      <td><span class="badge badge-cfg">Diagnostics</span></td>
+      <td><code>check_env.py</code> verification script.</td>
+      <td>Standalone utilities for calibrating webcams, benchmarking frame rates, and auditing environment installations.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>3. Detailed File Breakdown</h2>
+
+<div class="file-section">
+  <div class="file-header">
+    <span class="file-title">app.py</span>
+    <span class="badge badge-ui">Application Entry Point</span>
+  </div>
+  <div class="section-label">Why It Is Used</div>
+  <p>The central runner for the live desktop experience. It connects the physical webcam to the visual processing and action pipeline in real time.</p>
+  <div class="section-label">What Is Present Now</div>
+  <p>Stub function <code>main()</code> printing an initialization message with structured TODO markers and entry point guards.</p>
+  <div class="section-label">What Will Be Present (Future Implementation)</div>
+  <ul>
+    <li>OpenCV live video capture loop with non-blocking frame retrieval.</li>
+    <li>Integrated overlay showing detected 21 hand landmarks, bounding boxes, current recognized gesture, and armed status HUD.</li>
+    <li>Full orchestration: <code>HandTracker</code> &rarr; <code>normalize_landmarks</code> &rarr; <code>GestureRecognizer</code> &rarr; <code>PredictionSmoother</code> &rarr; <code>ActionController</code>.</li>
+    <li>Graceful keyboard exit controls (e.g., press 'q' or 'ESC' to terminate cleanly).</li>
+  </ul>
+</div>
+
+<div class="file-section">
+  <div class="file-header">
+    <span class="file-title">dashboard.py</span>
+    <span class="badge badge-ui">Interactive Web UI</span>
+  </div>
+  <div class="section-label">Why It Is Used</div>
+  <p>Provides a graphical web interface (via Streamlit) for non-programmers to inspect recorded gesture samples, train new models, inspect evaluation metrics, and configure custom gesture-to-action bindings.</p>
+  <div class="section-label">What Is Present Now</div>
+  <p>Minimal Streamlit stub setting wide page layout and displaying the project title.</p>
+  <div class="section-label">What Will Be Present (Future Implementation)</div>
+  <ul>
+    <li><strong>Dataset Explorer:</strong> Tabular view and class distribution histograms of recorded gesture samples.</li>
+    <li><strong>Model Training Studio:</strong> Button to trigger model training on collected data, choose algorithms (Random Forest, SVM, MLP), and view real-time accuracy scores.</li>
+    <li><strong>Visual Metrics:</strong> Interactive confusion matrices, ROC curves, and per-class precision/recall charts.</li>
+    <li><strong>Gesture Mapper:</strong> Dropdown UI to map detected gestures to OS actions (e.g. Next Slide, Play/Pause, Volume Up) and save directly to <code>config/mapping.json</code>.</li>
+  </ul>
+</div>
+
+<div class="file-section">
+  <div class="file-header">
+    <span class="file-title">src/hand_tracker.py</span>
+    <span class="badge badge-core">Computer Vision</span>
+  </div>
+  <div class="section-label">Why It Is Used</div>
+  <p>Encapsulates all interaction with Google MediaPipe Hands and OpenCV, abstracting raw image arrays into structured 3D landmark coordinates.</p>
+  <div class="section-label">What Is Present Now</div>
+  <p>Stub class <code>HandTracker</code> accepting <code>static_mode</code> and <code>max_hands</code>, with a stubbed <code>process_frame()</code> method.</p>
+  <div class="section-label">What Will Be Present (Future Implementation)</div>
+  <ul>
+    <li>Initialization of <code>mediapipe.solutions.hands.Hands</code> with configurable detection and tracking confidence.</li>
+    <li>Color space conversion (BGR to RGB) and frame processing.</li>
+    <li>Extraction of 21 3D landmarks (x, y, z normalized by MediaPipe) into Python lists or NumPy arrays.</li>
+    <li>Visual debugging utilities: drawing hand skeletons on video frames using <code>mediapipe.solutions.drawing_utils</code>.</li>
+  </ul>
+</div>
+
+<div class="file-section">
+  <div class="file-header">
+    <span class="file-title">src/features.py</span>
+    <span class="badge badge-core">Mathematical Normalization</span>
+  </div>
+  <div class="section-label">Why It Is Used</div>
+  <p>Converts raw camera coordinates into an invariant feature vector. Ensures the model recognizes gestures regardless of where the hand is in the camera frame, how close it is to the lens, or individual hand sizes.</p>
+  <div class="section-label">What Is Present Now</div>
+  <p>Constant <code>FEATURE_DIM = 63</code> (21 points &times; 3 dimensions) and stub function <code>normalize_landmarks()</code>.</p>
+  <div class="section-label">What Will Be Present (Future Implementation)</div>
+  <ul>
+    <li><strong>Translation Invariance:</strong> Translates all 21 coordinates relative to the wrist landmark (point 0), placing the wrist at origin (0, 0, 0).</li>
+    <li><strong>Scale Invariance:</strong> Computes the maximum distance or palm reference span (e.g., wrist to middle finger MCP) and scales all offsets to [-1.0, 1.0].</li>
+    <li><strong>Flattening:</strong> Outputs an exact, 63-element float array ready for machine learning inference.</li>
+  </ul>
+</div>
+
+<div class="file-section">
+  <div class="file-header">
+    <span class="file-title">src/recorder.py</span>
+    <span class="badge badge-core">Data Acquisition</span>
+  </div>
+  <div class="section-label">Why It Is Used</div>
+  <p>Empowers users to create their own gesture datasets directly from their webcam without requiring external datasets.</p>
+  <div class="section-label">What Is Present Now</div>
+  <p>Stub class <code>GestureRecorder</code> with data directory initialization and stubbed <code>save_sample()</code> method.</p>
+  <div class="section-label">What Will Be Present (Future Implementation)</div>
+  <ul>
+    <li>Timed sample collection session (e.g., records 100 samples over 5 seconds while user holds a gesture).</li>
+    <li>Automated CSV generation storing label and 63 feature columns (<code>x0..z20</code>).</li>
+    <li>Data integrity checks: discarding invalid frames where hands are occluded or missing.</li>
+  </ul>
+</div>
+
+<div class="file-section">
+  <div class="file-header">
+    <span class="file-title">src/trainer.py</span>
+    <span class="badge badge-core">Machine Learning Engine</span>
+  </div>
+  <div class="section-label">Why It Is Used</div>
+  <p>Trains, optimizes, and evaluates scikit-learn classification algorithms on recorded feature datasets.</p>
+  <div class="section-label">What Is Present Now</div>
+  <p>Stub class <code>GestureTrainer</code> accepting <code>model_type</code> and stubbed <code>train_model()</code> method.</p>
+  <div class="section-label">What Will Be Present (Future Implementation)</div>
+  <ul>
+    <li>Dataset ingestion and stratification into train/test splits (80/20).</li>
+    <li>Implementation of lightweight classifiers: Random Forest (default), Support Vector Machines (SVM), and Multi-Layer Perceptrons (MLP).</li>
+    <li>Evaluation pipeline: calculates accuracy, confusion matrix, and classification report.</li>
+    <li>Serialization of trained estimators to <code>models/gesture_classifier.joblib</code>.</li>
+  </ul>
+</div>
+
+<div class="file-section">
+  <div class="file-header">
+    <span class="file-title">src/recognizer.py</span>
+    <span class="badge badge-core">Inference & Filtering</span>
+  </div>
+  <div class="section-label">Why It Is Used</div>
+  <p>Performs millisecond-level classification on incoming vectors and filters out sporadic noise or jitter between video frames.</p>
+  <div class="section-label">What Is Present Now</div>
+  <p>Stub classes <code>GestureRecognizer</code> (model loading & predict) and <code>PredictionSmoother</code> (circular buffer).</p>
+  <div class="section-label">What Will Be Present (Future Implementation)</div>
+  <ul>
+    <li><code>GestureRecognizer</code>: Loads <code>.joblib</code> artifact, runs <code>predict_proba</code>, and applies a confidence threshold (e.g. > 0.80) to ignore ambiguous hand poses.</li>
+    <li><code>PredictionSmoother</code>: Implements a sliding window (deque of size 5–7) using majority voting or exponential decay to guarantee gesture stability before triggering actions.</li>
+  </ul>
+</div>
+
+<div class="file-section">
+  <div class="file-header">
+    <span class="file-title">src/actions.py</span>
+    <span class="badge badge-core">OS Automation</span>
+  </div>
+  <div class="section-label">Why It Is Used</div>
+  <p>Translates classified gestures into real operating system inputs (media keys, presentation controls, system volume).</p>
+  <div class="section-label">What Is Present Now</div>
+  <p>Stub class <code>ActionController</code> with configuration path initialization and stubbed <code>execute()</code> method.</p>
+  <div class="section-label">What Will Be Present (Future Implementation)</div>
+  <ul>
+    <li>Parsing and caching of <code>config/mapping.json</code>.</li>
+    <li>Safety Arming Mechanism: Requires holding an "arm" gesture (e.g. open palm) for 1.5 seconds before command gestures activate, preventing accidental triggers.</li>
+    <li>OS Dispatching: Invokes <code>pyautogui</code> for keystrokes (Right Arrow for Next Slide, Left Arrow for Prev Slide, Space for Play/Pause) and <code>pycaw</code> on Windows for hardware volume control.</li>
+  </ul>
+</div>
+
+<div class="file-section">
+  <div class="file-header">
+    <span class="file-title">config/mapping.json</span>
+    <span class="badge badge-cfg">Configuration</span>
+  </div>
+  <div class="section-label">Why It Is Used</div>
+  <p>Decouples system behavior from code. Users can customize which gestures trigger which actions without touching Python scripts.</p>
+  <div class="section-label">What Is Present Now</div>
+  <p>Active JSON with default bindings: <code>point</code> &rarr; <code>next_slide</code>, <code>peace</code> &rarr; <code>prev_slide</code>, <code>fist</code> &rarr; <code>play_pause</code>, <code>thumbs_up</code> &rarr; <code>volume_up</code>, <code>thumbs_down</code> &rarr; <code>volume_down</code>.</p>
+</div>
+
+<div class="file-section">
+  <div class="file-header">
+    <span class="file-title">scripts/check_env.py</span>
+    <span class="badge badge-test">Environment & Hardware Diagnostics</span>
+  </div>
+  <div class="section-label">Why It Is Used</div>
+  <p>A quick diagnostic utility to verify Python compatibility, ensure all 10 core libraries are installed, and test webcam availability.</p>
+  <div class="section-label">What Is Present Now (Fully Functional)</div>
+  <p>Parses <code>--camera N</code> and <code>--no-camera</code>. Validates Python versions (3.10/3.11/3.12), checks package import status, and tests real-time webcam frame acquisition for 2 seconds.</p>
+</div>
+
+<div class="file-section">
+  <div class="file-header">
+    <span class="file-title">tests/test_smoke.py</span>
+    <span class="badge badge-test">Automated Testing</span>
+  </div>
+  <div class="section-label">Why It Is Used</div>
+  <p>Guarantees system stability, preventing regressions when new features are added.</p>
+  <div class="section-label">What Is Present Now (Fully Functional)</div>
+  <p>Validates all 6 core <code>src/</code> modules import cleanly without requiring hardware, ensures <code>config/mapping.json</code> schema validity, and verifies <code>FEATURE_DIM == 63</code>.</p>
+  <div class="section-label">What Will Be Added (Future Implementation)</div>
+  <ul>
+    <li>Mathematical tests for <code>normalize_landmarks()</code> with synthetic wrist coordinates.</li>
+    <li>Mock classification tests for <code>GestureRecognizer</code>.</li>
+    <li>Sliding window consensus unit tests for <code>PredictionSmoother</code>.</li>
+  </ul>
+</div>
+
+<div class="footer-note">
+  MudraForge Final-Year Engineering Mini Project &bull; Document generated for repository documentation and development alignment.
+</div>
+
+</body>
+</html>

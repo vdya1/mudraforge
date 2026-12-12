@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import csv
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
@@ -111,3 +112,69 @@ def read_recent_events(
             )
         )
     return records
+
+
+def compute_usage_analytics(events_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Compute usage statistics from results/events.csv without inventing metrics."""
+    target = Path(events_path) if events_path is not None else DEFAULT_EVENTS_PATH
+    if not target.exists() or target.stat().st_size == 0:
+        return {
+            "total_events": 0,
+            "live_events": 0,
+            "dry_run_events": 0,
+            "mean_confidence": None,
+            "top_gestures": {},
+            "top_actions": {},
+        }
+
+    try:
+        df = pd.read_csv(target)
+    except Exception as exc:
+        logger.warning("Could not parse analytics from %s: %s", target, exc)
+        return {
+            "total_events": 0,
+            "live_events": 0,
+            "dry_run_events": 0,
+            "mean_confidence": None,
+            "top_gestures": {},
+            "top_actions": {},
+        }
+
+    if df.empty:
+        return {
+            "total_events": 0,
+            "live_events": 0,
+            "dry_run_events": 0,
+            "mean_confidence": None,
+            "top_gestures": {},
+            "top_actions": {},
+        }
+
+    dry_flags = df["dry_run"].astype(str).str.strip().str.lower() == "true"
+    dry_count = int(dry_flags.sum())
+    live_count = int(len(df) - dry_count)
+
+    confs = pd.to_numeric(df["confidence"], errors="coerce").dropna()
+    mean_conf = float(confs.mean()) if not confs.empty else None
+
+    ignored_gestures = {"hotkey_a", "no_hand"}
+    gesture_counts = Counter(
+        g for g in df["gesture"].astype(str) if g not in ignored_gestures
+    )
+
+    ignored_action_prefixes = ("ignored_disarmed:",)
+    ignored_actions = {"arm", "disarm", "auto_disarm", "unmapped"}
+    action_counts = Counter(
+        a
+        for a in df["action"].astype(str)
+        if a not in ignored_actions and not a.startswith(ignored_action_prefixes)
+    )
+
+    return {
+        "total_events": int(len(df)),
+        "live_events": live_count,
+        "dry_run_events": dry_count,
+        "mean_confidence": mean_conf,
+        "top_gestures": dict(gesture_counts.most_common(10)),
+        "top_actions": dict(action_counts.most_common(10)),
+    }

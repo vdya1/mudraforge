@@ -38,6 +38,8 @@ class HudState:
     toast: Optional[str]
     show_help: bool
     mapping: Dict[str, str]
+    env_warnings: Tuple[str, ...] = ()
+    large_hud: bool = False
 
 
 def _draw_rounded_rect(
@@ -195,26 +197,32 @@ def render_hud(frame: np.ndarray, state: HudState) -> np.ndarray:
             _draw_help_overlay(frame, state)
         return frame
 
-    # Full HUD: translucent top-left panel (~70% opacity)
-    _draw_rounded_rect(frame, (12, 12), (320, 168), COLOR_DARK_BG, radius=14, alpha=0.70)
+    # Full HUD: translucent top-left panel (~70% opacity, enlarged when accessibility large_hud=True)
+    panel_w = 430 if state.large_hud else 320
+    panel_h = 212 if state.large_hud else 168
+    _draw_rounded_rect(frame, (12, 12), (panel_w, panel_h), COLOR_DARK_BG, radius=14, alpha=0.70)
 
-    next_x = _draw_pill(frame, 24, 24, arm_text, arm_color)
-    _draw_pill(frame, next_x + 8, 24, mode_text, mode_color)
+    pill_scale = 0.54 if state.large_hud else 0.45
+    next_x = _draw_pill(frame, 24, 24, arm_text, arm_color, font_scale=pill_scale)
+    _draw_pill(frame, next_x + 8, 24, mode_text, mode_color, font_scale=pill_scale)
 
     gesture_text = state.gesture if state.gesture else "Waiting..."
     cv2.putText(
         frame,
         gesture_text,
-        (24, 82),
+        (24, 96 if state.large_hud else 82),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.85,
+        1.05 if state.large_hud else 0.85,
         COLOR_WHITE,
         2,
         cv2.LINE_AA,
     )
 
     # Confidence bar
-    bar_x, bar_y, bar_w, bar_h = 24, 94, 210, 10
+    bar_x = 24
+    bar_y = 112 if state.large_hud else 94
+    bar_w = 290 if state.large_hud else 210
+    bar_h = 14 if state.large_hud else 10
     cv2.rectangle(frame, (bar_x, bar_y), (bar_x + bar_w, bar_y + bar_h), (70, 72, 78), -1)
     fill_w = int(bar_w * min(1.0, max(0.0, state.confidence)))
     if fill_w > 0:
@@ -222,31 +230,39 @@ def render_hud(frame: np.ndarray, state: HudState) -> np.ndarray:
     cv2.putText(
         frame,
         f"{state.confidence * 100:.0f}%",
-        (bar_x + bar_w + 10, bar_y + 10),
+        (bar_x + bar_w + 10, bar_y + bar_h),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.42,
+        0.52 if state.large_hud else 0.42,
         COLOR_MUTED,
         1,
         cv2.LINE_AA,
     )
 
     # Mapped action chip & FPS
+    chip_y = 140 if state.large_hud else 114
+    chip_scale = 0.50 if state.large_hud else 0.42
     if state.mapped_action:
         friendly = ACTION_LABELS.get(state.mapped_action, state.mapped_action)
-        _draw_pill(frame, 24, 114, friendly, (54, 65, 86), font_scale=0.42)
+        _draw_pill(frame, 24, chip_y, friendly, (54, 65, 86), font_scale=chip_scale)
     else:
-        _draw_pill(frame, 24, 114, "No action", (55, 57, 62), COLOR_MUTED, font_scale=0.42)
+        _draw_pill(frame, 24, chip_y, "No action", (55, 57, 62), COLOR_MUTED, font_scale=chip_scale)
 
     cv2.putText(
         frame,
         f"FPS {state.fps:.1f}  |  {state.profile}  |  [h] help",
-        (24, 156),
+        (24, 196 if state.large_hud else 156),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.40,
+        0.48 if state.large_hud else 0.40,
         COLOR_MUTED,
         1,
         cv2.LINE_AA,
     )
+
+    # Subtle environment warnings below panel
+    warn_y = panel_h + 10
+    for warn_msg in state.env_warnings[:2]:
+        _draw_pill(frame, 12, warn_y, f"! {warn_msg}", (35, 95, 165), COLOR_WHITE, font_scale=0.42)
+        warn_y += 30
 
     _draw_arming_ring(frame, state.arm_progress, state.armed)
     _draw_toast(frame, state.toast)

@@ -12,11 +12,14 @@ from pathlib import Path
 from typing import Optional
 
 from src.actions import ActionController
+from src.env_checks import analyze_frame_environment
 from src.features import normalize_landmarks
 from src.hand_tracker import HandTracker, draw_hand_landmarks, open_camera
 from src.hud import HudState, render_hud
-from src.recognizer import DEFAULT_MODEL_PATH, GestureRecognizer, PredictionSmoother
+from src.profiles import get_user_paths
+from src.recognizer import GestureRecognizer, PredictionSmoother
 from src.settings import load_settings
+from src.sound import play_feedback_chime
 
 logger = logging.getLogger("mudraforge.app")
 
@@ -41,6 +44,7 @@ def run_live_app(
     camera_index: Optional[int] = None,
     profile: Optional[str] = None,
     model_path: Optional[Path] = None,
+    username: Optional[str] = None,
 ) -> int:
     """
     Run the MudraForge live gesture control loop.
@@ -50,8 +54,9 @@ def run_live_app(
     """
     import cv2
 
-    settings = load_settings()
-    chosen_model = Path(model_path) if model_path is not None else DEFAULT_MODEL_PATH
+    user_paths = get_user_paths(username)
+    settings = load_settings(user_paths.settings_path)
+    chosen_model = Path(model_path) if model_path is not None else user_paths.model_path
 
     try:
         recognizer = GestureRecognizer(chosen_model)
@@ -62,9 +67,12 @@ def run_live_app(
 
     chosen_profile = "presentation" if presentation else profile
     controller = ActionController(
+        config_path=user_paths.mapping_path,
         profile=chosen_profile,
         dry_run=dry_run,
         settings=settings,
+        events_path=user_paths.events_path,
+        screenshots_dir=user_paths.screenshots_dir,
     )
     smoother = PredictionSmoother.from_settings(settings)
 
@@ -92,13 +100,15 @@ def run_live_app(
             "Controls: hold open palm 1.5s to ARM/DISARM | 'a' arm | 'r' reload | 'q' quit.\n"
         )
     else:
-        cv2.resizeWindow(window_name, 560, 420)
+        win_w, win_h = (640, 480) if settings.accessibility_mode else (560, 420)
+        cv2.resizeWindow(window_name, win_w, win_h)
         cv2.moveWindow(window_name, 20, 20)
 
     mode_label = "DRY-RUN (safe)" if controller.dry_run else "LIVE (OS actions active)"
     logger.info(
-        "Started MudraForge in %s | profile=%s | model=%s | state=DISARMED.",
+        "Started MudraForge in %s | user=%s | profile=%s | model=%s | state=DISARMED.",
         mode_label,
+        user_paths.username,
         controller.active_profile,
         recognizer.model_name,
     )
@@ -122,6 +132,7 @@ def run_live_app(
                     break
 
                 mirrored, detection = tracker.track_frame(frame)
+                env_warnings = tuple(analyze_frame_environment(mirrored, detection))
 
                 now_perf = time.perf_counter()
                 dt = now_perf - prev_time
@@ -150,6 +161,12 @@ def run_live_app(
                     hand_present=hand_present,
                     now=now_mono,
                 )
+                if outcome.triggered:
+                    if outcome.action in ("arm", "disarm"):
+                        play_feedback_chime(str(outcome.action), enabled=settings.sound_feedback)
+                    else:
+                        play_feedback_chime("action", enabled=settings.sound_feedback)
+
                 if outcome.toast:
                     active_toast = outcome.toast
                     toast_until = now_mono + 1.5
@@ -169,6 +186,8 @@ def run_live_app(
                     toast=active_toast,
                     show_help=show_help,
                     mapping=controller.mapping,
+                    env_warnings=env_warnings,
+                    large_hud=settings.accessibility_mode,
                 )
                 render_hud(mirrored, hud_state)
 
@@ -178,6 +197,7 @@ def run_live_app(
                     break
                 if key == ord("a"):
                     new_armed = controller.toggle_arm(now=now_mono)
+                    play_feedback_chime("arm" if new_armed else "disarm", enabled=settings.sound_feedback)
                     active_toast = "ARMED" if new_armed else "DISARMED"
                     toast_until = now_mono + 1.5
                 elif key == ord("r"):
@@ -226,6 +246,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help="Override active profile from config/mapping.json (ignored with --presentation).",
     )
+    parser.add_argument(
+        "--user",
+        type=str,
+        default=None,
+        help="Use a named user profile folder under users/<name>/ (default: active user).",
+    )
     return parser
 
 
@@ -241,6 +267,7 @@ def main() -> None:
         presentation=args.presentation,
         camera_index=args.camera,
         profile=args.profile,
+        username=args.user,
     )
     sys.exit(exit_code)
 

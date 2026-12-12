@@ -281,10 +281,13 @@ class ActionController:
         self.active_profile = profile
         self.arm_gesture = arm_gesture
         self.mapping = mapping
-        # Use settings.arm_hold_seconds if customized, else mapping config value
-        self.arm_hold_seconds = float(
+        # Use settings.arm_hold_seconds (extended in accessibility mode)
+        base_hold = float(
             self.settings.arm_hold_seconds
             or config.get("arm_hold_seconds", 1.5)
+        )
+        self.arm_hold_seconds = (
+            max(base_hold, 2.5) if self.settings.accessibility_mode else base_hold
         )
         logger.info(
             "Loaded profile '%s' (arm=%s, actions=%s).",
@@ -482,11 +485,16 @@ class ActionController:
                 profile=self.active_profile,
             )
 
-        # 5. Enforce discrete cooldown (1.0s) or continuous repeat interval (0.15s)
+        # 5. Enforce discrete cooldown (1.0s, extended in accessibility mode) or continuous interval (0.15s)
+        discrete_wait = (
+            max(self.settings.cooldown_seconds, 1.5)
+            if self.settings.accessibility_mode
+            else self.settings.cooldown_seconds
+        )
         wait_needed = (
             self.settings.continuous_interval_seconds
             if mapped_action in CONTINUOUS_ACTIONS
-            else self.settings.cooldown_seconds
+            else discrete_wait
         )
         if (ts - self._last_action_time) < wait_needed:
             return ActionOutcome(
