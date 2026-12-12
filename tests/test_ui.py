@@ -51,8 +51,8 @@ def test_streamlit_dashboard_renders_home_via_app_test() -> None:
     assert not at.exception
 
 
-def test_phase4_pages_render_without_exception() -> None:
-    """Verify Home, Live control, Gestures, and Settings pages render cleanly."""
+def test_phase4_and_phase5_pages_render_without_exception() -> None:
+    """Verify all Phase 4 and Phase 5 dashboard pages render cleanly."""
     from streamlit.testing.v1 import AppTest
 
     for page_rel in (
@@ -60,6 +60,9 @@ def test_phase4_pages_render_without_exception() -> None:
         "ui/pages/live_control.py",
         "ui/pages/gestures.py",
         "ui/pages/settings_page.py",
+        "ui/pages/add_gesture.py",
+        "ui/pages/train.py",
+        "ui/pages/evaluation.py",
     ):
         at = AppTest.from_file(str(ROOT_DIR / page_rel), default_timeout=15)
         at.run()

@@ -24,6 +24,7 @@ def test_src_imports():
         "src.recognizer",
         "src.actions",
         "src.hud",
+        "src.gesture_quality",
     ]
     for module_name in modules:
         mod = importlib.import_module(module_name)

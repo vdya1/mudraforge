@@ -317,6 +317,7 @@ def train_and_compare(
     candidates = build_candidate_pipelines()
     raw_results: List[ModelComparisonResult] = []
     reports_json: Dict[str, Any] = {}
+    cms_json: Dict[str, Any] = {}
 
     for model_name, pipeline in candidates.items():
         cv_mean, cv_std = _cross_validate_pipeline(
@@ -334,6 +335,10 @@ def train_and_compare(
         _save_confusion_matrix_png(
             y_test, y_pred, labels, model_name, holdout_acc, holdout_f1, cm_path
         )
+        cms_json[model_name] = {
+            "labels": labels,
+            "matrix": confusion_matrix(y_test, y_pred, labels=labels).tolist(),
+        }
 
         report_text = classification_report(
             y_test, y_pred, labels=labels, zero_division=0
@@ -377,6 +382,9 @@ def train_and_compare(
     pd.DataFrame([asdict(r) for r in final_results]).to_csv(comparison_csv_path, index=False)
     (out_results_dir / "classification_reports.json").write_text(
         json.dumps(reports_json, indent=2) + "\n", encoding="utf-8"
+    )
+    (out_results_dir / "confusion_matrices.json").write_text(
+        json.dumps(cms_json, indent=2) + "\n", encoding="utf-8"
     )
 
     # Refit winning pipeline on full dataset for production deployment
