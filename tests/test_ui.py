@@ -1,0 +1,66 @@
+"""
+Tests for Phase 4 UI helpers, process command builder, and Streamlit dashboard pages.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from ui.components import action_chip_html, status_chip_html
+from ui.process_manager import build_app_command
+
+
+def test_build_app_command_safety_defaults() -> None:
+    """Default command must include --dry-run and camera index."""
+    cmd = build_app_command(live=False, presentation=False, camera_index=0)
+    assert "--dry-run" in cmd
+    assert "--live" not in cmd
+    assert "--presentation" not in cmd
+    assert "--camera" in cmd and "0" in cmd
+
+
+def test_build_app_command_presentation_live() -> None:
+    """Presentation live command uses --live and --presentation flags."""
+    cmd = build_app_command(live=True, presentation=True, camera_index=1)
+    assert "--live" in cmd
+    assert "--presentation" in cmd
+    assert "1" in cmd
+
+
+def test_ui_chip_helpers_escape_and_format() -> None:
+    """Status and action chips format friendly labels and escape HTML."""
+    chip = status_chip_html("ARMED <test>", tone="success", symbol="✓")
+    assert "mf-chip-success" in chip
+    assert "&lt;test&gt;" in chip
+
+    act_chip = action_chip_html("next_slide")
+    assert "Next slide" in act_chip
+    assert "Unmapped" in action_chip_html(None)
+
+
+def test_streamlit_dashboard_renders_home_via_app_test() -> None:
+    """Verify dashboard.py boots cleanly and renders Home without exceptions."""
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT_DIR / "dashboard.py"), default_timeout=15)
+    at.run()
+    assert not at.exception
+
+
+def test_phase4_pages_render_without_exception() -> None:
+    """Verify Home, Live control, Gestures, and Settings pages render cleanly."""
+    from streamlit.testing.v1 import AppTest
+
+    for page_rel in (
+        "ui/pages/home.py",
+        "ui/pages/live_control.py",
+        "ui/pages/gestures.py",
+        "ui/pages/settings_page.py",
+    ):
+        at = AppTest.from_file(str(ROOT_DIR / page_rel), default_timeout=15)
+        at.run()
+        assert not at.exception, f"{page_rel} raised exception: {at.exception}"

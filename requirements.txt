@@ -7,6 +7,6 @@ joblib
 matplotlib
 seaborn
 pyautogui
-streamlit
+streamlit>=1.40.0
 pytest
 pycaw; sys_platform == 'win32'
