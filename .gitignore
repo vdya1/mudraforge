@@ -10,3 +10,4 @@ __pycache__/
 Thumbs.db
 .env
 *.log
+results/events.csv
