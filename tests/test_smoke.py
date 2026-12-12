@@ -1,5 +1,5 @@
 """
-Smoke tests for MudraForge repository initialization.
+Smoke tests for MudraForge repository integrity.
 Checks package imports, configuration structure, and feature constants.
 """
 import importlib
@@ -7,7 +7,6 @@ import json
 import sys
 from pathlib import Path
 
-# Ensure project root is in sys.path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
@@ -21,8 +20,10 @@ def test_src_imports():
         "src.settings",
         "src.recorder",
         "src.trainer",
+        "src.events",
         "src.recognizer",
         "src.actions",
+        "src.hud",
     ]
     for module_name in modules:
         mod = importlib.import_module(module_name)
@@ -30,7 +31,7 @@ def test_src_imports():
 
 
 def test_mapping_config():
-    """Verify config/mapping.json is valid and includes all required keys."""
+    """Verify config/mapping.json is valid and includes required profile keys."""
     config_file = ROOT_DIR / "config" / "mapping.json"
     assert config_file.is_file(), "config/mapping.json not found."
 
@@ -39,8 +40,13 @@ def test_mapping_config():
 
     assert "arm_gesture" in data
     assert "arm_hold_seconds" in data
-    assert "mapping" in data
-    assert isinstance(data["mapping"], dict)
+    assert "active_profile" in data
+    assert "profiles" in data
+    assert "default" in data["profiles"]
+    assert "presentation" in data["profiles"]
+
+    pres_mapping = data["profiles"]["presentation"]["mapping"]
+    assert set(pres_mapping.values()).issubset({"next_slide", "prev_slide"})
 
 
 def test_feature_dimensions():
