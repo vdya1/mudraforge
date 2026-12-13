@@ -40,6 +40,7 @@ class HudState:
     mapping: Dict[str, str]
     env_warnings: Tuple[str, ...] = ()
     large_hud: bool = False
+    arm_gesture: str = "open_palm"
 
 
 def _draw_rounded_rect(
@@ -241,7 +242,17 @@ def render_hud(frame: np.ndarray, state: HudState) -> np.ndarray:
     # Mapped action chip & FPS
     chip_y = 140 if state.large_hud else 114
     chip_scale = 0.50 if state.large_hud else 0.42
-    if state.mapped_action:
+    if not state.armed:
+        _draw_pill(
+            frame,
+            24,
+            chip_y,
+            f"Hold {state.arm_gesture} to ARM",
+            (35, 95, 165),
+            COLOR_WHITE,
+            font_scale=chip_scale,
+        )
+    elif state.mapped_action:
         friendly = ACTION_LABELS.get(state.mapped_action, state.mapped_action)
         _draw_pill(frame, 24, chip_y, friendly, (54, 65, 86), font_scale=chip_scale)
     else:

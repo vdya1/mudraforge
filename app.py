@@ -104,9 +104,14 @@ def run_live_app(
             "Controls: hold open palm 1.5s to ARM/DISARM | 'a' arm | 'r' reload | 'q' quit.\n"
         )
     else:
-        win_w, win_h = (640, 480) if settings.accessibility_mode else (560, 420)
+        screen_w = _get_screen_width()
+        win_w, win_h = (480, 360) if settings.accessibility_mode else (380, 285)
         cv2.resizeWindow(window_name, win_w, win_h)
-        cv2.moveWindow(window_name, 20, 20)
+        cv2.moveWindow(window_name, max(20, screen_w - win_w - 20), 20)
+        try:
+            cv2.setWindowProperty(window_name, cv2.WND_PROP_TOPMOST, 1)
+        except Exception:
+            pass
 
     mode_label = "DRY-RUN (safe)" if controller.dry_run else "LIVE (OS actions active)"
     logger.info(
@@ -192,6 +197,7 @@ def run_live_app(
                     mapping=controller.mapping,
                     env_warnings=env_warnings,
                     large_hud=settings.accessibility_mode,
+                    arm_gesture=controller.arm_gesture,
                 )
                 render_hud(mirrored, hud_state)
 

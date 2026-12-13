@@ -241,7 +241,7 @@ class ActionController:
     Starts DISARMED and in dry-run mode unless `dry_run=False` (--live) is passed.
     """
 
-    _ARM_TOGGLE_COOLDOWN: float = 2.0
+    _ARM_TOGGLE_COOLDOWN: float = 2.5
     _ARM_RELEASE_GRACE: float = 0.35
 
     def __init__(
