@@ -4,9 +4,12 @@ Configures smoothing, safety timing, camera parameters, and accessibility toggle
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import streamlit as st
 
 from src.actions import load_mapping_config, save_mapping_config
+from src.profiles import get_user_paths, set_active_user
 from src.settings import Settings, load_settings, reset_settings, save_settings
 from ui.components import card, page_header
 
@@ -18,7 +21,7 @@ RESOLUTION_OPTIONS = {
 
 
 @st.dialog("Reset settings to defaults")
-def _confirm_reset_dialog() -> None:
+def _confirm_reset_dialog(settings_path: Path) -> None:
     st.warning("Reset all tracking, smoothing, safety, and camera settings to factory defaults?")
     c1, c2 = st.columns(2)
     with c1:
@@ -26,18 +29,40 @@ def _confirm_reset_dialog() -> None:
             st.rerun()
     with c2:
         if st.button("Reset defaults", type="primary", use_container_width=True):
-            reset_settings()
+            reset_settings(settings_path)
             st.toast("Settings restored to defaults.", icon="🔄")
             st.rerun()
 
 
 def render() -> None:
+    user_paths = get_user_paths()
     page_header(
         "Settings",
-        "Tune prediction stability, safety timers, camera resolution, and accessibility.",
+        f"Tune prediction stability, safety timers, camera, and user profiles (user: {user_paths.username}).",
     )
 
-    current = load_settings()
+    current = load_settings(user_paths.settings_path)
+
+    with card("User profiles", "Isolate datasets, trained models, mappings, and results per user"):
+        st.caption(f"Active user: **{user_paths.username}** (`{user_paths.root}`)")
+        u_col, btn_col = st.columns([2, 1])
+        with u_col:
+            new_user = st.text_input(
+                "New user profile name",
+                placeholder="e.g. demo_user",
+                label_visibility="collapsed",
+                key="settings_new_user_input",
+            )
+        with btn_col:
+            if st.button("Create & switch user", use_container_width=True):
+                try:
+                    created = set_active_user(new_user)
+                    st.toast(f"Switched to user '{created.username}'.", icon="👤")
+                    st.rerun()
+                except ValueError as exc:
+                    st.error(str(exc))
+
+    st.write("")
 
     with card("Smoothing & Recognition"):
         smoothing_window = st.slider(
@@ -136,13 +161,13 @@ def render() -> None:
                 "Sound feedback",
                 value=bool(current.sound_feedback),
             )
-            st.caption("Optional audio chime preference when actions trigger.")
+            st.caption("Plays non-blocking audio chimes on arm, disarm, and triggered actions (Windows).")
         with t2:
             accessibility_mode = st.toggle(
                 "Accessibility mode",
                 value=bool(current.accessibility_mode),
             )
-            st.caption("Preference for extended hold times and high-visibility HUD.")
+            st.caption("Extends arming hold (>=2.5s), discrete cooldown (>=1.5s), and enlarges the OpenCV HUD.")
 
     st.write("")
     save_col, reset_col, _ = st.columns([1, 1, 2])
@@ -168,17 +193,17 @@ def render() -> None:
                     sound_feedback=bool(sound_feedback),
                     accessibility_mode=bool(accessibility_mode),
                 )
-                save_settings(updated)
-                mapping_cfg = load_mapping_config()
+                save_settings(updated, user_paths.settings_path)
+                mapping_cfg = load_mapping_config(user_paths.mapping_path)
                 mapping_cfg["arm_hold_seconds"] = float(arm_hold_seconds)
-                save_mapping_config(mapping_cfg)
+                save_mapping_config(mapping_cfg, user_paths.mapping_path)
                 st.toast("Settings saved successfully!", icon="✅")
             except ValueError as exc:
                 st.error(f"Could not save settings: {exc}")
 
     with reset_col:
         if st.button("Reset to defaults", icon=":material/restart_alt:", use_container_width=True):
-            _confirm_reset_dialog()
+            _confirm_reset_dialog(user_paths.settings_path)
 
 
 render()

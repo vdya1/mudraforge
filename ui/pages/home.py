@@ -4,25 +4,25 @@ Shows real system status tiles, onboarding checklist, and quick-launch actions.
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 import joblib
 import streamlit as st
 
 from src.actions import get_profile_mapping, load_mapping_config
-from src.events import DEFAULT_EVENTS_PATH
-from src.recorder import DEFAULT_DATASET_PATH, load_dataset_if_exists
+from src.profiles import get_user_paths
+from src.recorder import load_dataset_if_exists
 from src.settings import load_settings
-from src.trainer import DEFAULT_MODEL_PATH
 from ui.components import card, page_header, stat_tile, status_chip
 from ui.process_manager import get_running_process, start_live_process
 
 
-def _load_model_info() -> Optional[Dict[str, Any]]:
-    if not DEFAULT_MODEL_PATH.exists():
+def _load_model_info(model_path: Path) -> Optional[Dict[str, Any]]:
+    if not model_path.exists():
         return None
     try:
-        data = joblib.load(DEFAULT_MODEL_PATH)
+        data = joblib.load(model_path)
         if isinstance(data, dict) and "model_name" in data:
             return data
     except Exception:
@@ -31,16 +31,17 @@ def _load_model_info() -> Optional[Dict[str, Any]]:
 
 
 def render() -> None:
+    user_paths = get_user_paths()
     page_header(
         "Welcome to MudraForge",
-        "Forge your own gestures — offline, CPU-only hand control with safety built in.",
+        f"Forge your own gestures — offline CPU hand control (user: {user_paths.username}).",
     )
 
-    df = load_dataset_if_exists(DEFAULT_DATASET_PATH)
-    model_info = _load_model_info()
-    mapping_cfg = load_mapping_config()
+    df = load_dataset_if_exists(user_paths.dataset_path)
+    model_info = _load_model_info(user_paths.model_path)
+    mapping_cfg = load_mapping_config(user_paths.mapping_path)
     active_profile, _, active_map = get_profile_mapping(mapping_cfg)
-    settings = load_settings()
+    settings = load_settings(user_paths.settings_path)
 
     # Real values only (Rule 3)
     model_val = model_info["model_name"] if model_info else "Not trained"
@@ -83,7 +84,7 @@ def render() -> None:
     has_data = df is not None and gesture_count >= 2
     has_model = model_info is not None
     has_mapping = len(active_map) > 0
-    has_live_run = DEFAULT_EVENTS_PATH.exists() or get_running_process() is not None
+    has_live_run = user_paths.events_path.exists() or get_running_process() is not None
 
     with left_col:
         with card("Get started", "Your progress based on real project files"):
@@ -151,6 +152,7 @@ def render() -> None:
                     live=pres_live,
                     presentation=True,
                     camera_index=settings.camera_index,
+                    username=user_paths.username,
                 )
                 st.toast(
                     "Presentation preview launched! Press F5 in PowerPoint.",

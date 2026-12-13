@@ -29,6 +29,13 @@ def test_build_app_command_presentation_live() -> None:
     assert "--live" in cmd
     assert "--presentation" in cmd
     assert "1" in cmd
+    assert "--user" not in cmd
+
+    cmd_user = build_app_command(live=False, username="alice")
+    assert "--user" in cmd_user and "alice" in cmd_user
+
+    cmd_default = build_app_command(live=False, username="default")
+    assert "--user" not in cmd_default
 
 
 def test_ui_chip_helpers_escape_and_format() -> None:

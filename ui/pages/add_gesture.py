@@ -18,15 +18,15 @@ from src.actions import (
     save_mapping_config,
 )
 from src.gesture_quality import evaluate_gesture_quality
+from src.profiles import get_user_paths
 from src.recorder import (
-    DEFAULT_DATASET_PATH,
     RECORDING_TIPS,
     load_dataset_if_exists,
     summarize_dataset,
     validate_label,
 )
 from src.settings import PROJECT_ROOT, load_settings
-from src.trainer import DEFAULT_MODEL_PATH, list_archived_models, rollback_model, train_and_compare
+from src.trainer import list_archived_models, rollback_model, train_and_compare
 from ui.components import (
     action_chip_html,
     card,
@@ -55,7 +55,14 @@ def _get_recorder_proc() -> Optional[subprocess.Popen]:
     return proc
 
 
-def _start_recorder_subprocess(gesture: str, samples: int, countdown: int, camera: int, tip: str) -> None:
+def _start_recorder_subprocess(
+    gesture: str,
+    samples: int,
+    countdown: int,
+    camera: int,
+    tip: str,
+    csv_path: Path,
+) -> None:
     existing = _get_recorder_proc()
     if existing is not None:
         existing.terminate()
@@ -74,12 +81,14 @@ def _start_recorder_subprocess(gesture: str, samples: int, countdown: int, camer
         str(camera),
         "--tip",
         tip,
+        "--csv",
+        str(csv_path),
     ]
     st.session_state[_REC_PROC_KEY] = subprocess.Popen(cmd, cwd=str(PROJECT_ROOT))
 
 
-def _read_gesture_counts(gesture: str) -> tuple[int, int]:
-    df = load_dataset_if_exists(DEFAULT_DATASET_PATH)
+def _read_gesture_counts(gesture: str, dataset_path: Path) -> tuple[int, int]:
+    df = load_dataset_if_exists(dataset_path)
     if df is None:
         return 0, 0
     for item in summarize_dataset(df):
@@ -88,19 +97,19 @@ def _read_gesture_counts(gesture: str) -> tuple[int, int]:
     return 0, 0
 
 
-def _read_best_model_summary() -> Optional[Dict[str, Any]]:
-    if not DEFAULT_MODEL_PATH.exists():
+def _read_best_model_summary(model_path: Path) -> Optional[Dict[str, Any]]:
+    if not model_path.exists():
         return None
     try:
-        data = joblib.load(DEFAULT_MODEL_PATH)
+        data = joblib.load(model_path)
         return data if isinstance(data, dict) else None
     except Exception:
         return None
 
 
 @st.fragment(run_every=1.5)
-def _live_recording_progress(gesture: str) -> None:
-    samples, sessions = _read_gesture_counts(gesture)
+def _live_recording_progress(gesture: str, dataset_path_str: str) -> None:
+    samples, sessions = _read_gesture_counts(gesture, Path(dataset_path_str))
     proc = _get_recorder_proc()
     if proc is not None:
         st.info(f"Camera recorder is active for **{gesture}**... Hold your pose after the 3s countdown.")
@@ -108,9 +117,10 @@ def _live_recording_progress(gesture: str) -> None:
 
 
 def render() -> None:
+    user_paths = get_user_paths()
     page_header(
         "Add gesture",
-        "Create or re-record a custom gesture in 5 guided steps without writing code.",
+        f"Create or re-record a custom gesture in 5 guided steps without writing code (user: {user_paths.username}).",
     )
 
     if "wizard_step" not in st.session_state:
@@ -122,8 +132,8 @@ def render() -> None:
     step = int(st.session_state["wizard_step"])
     stepper(WIZARD_STEPS, step)
 
-    settings = load_settings()
-    mapping_cfg = load_mapping_config()
+    settings = load_settings(user_paths.settings_path)
+    mapping_cfg = load_mapping_config(user_paths.mapping_path)
 
     # ------------------------------------------------------------------
     # STEP 1: Name and action
@@ -148,7 +158,7 @@ def render() -> None:
             if name_error:
                 st.error(name_error)
 
-            existing_df = load_dataset_if_exists(DEFAULT_DATASET_PATH)
+            existing_df = load_dataset_if_exists(user_paths.dataset_path)
             existing_labels = set(existing_df["label"].unique()) if existing_df is not None else set()
             if valid_name and valid_name in existing_labels:
                 st.info(f"'{valid_name}' already exists in your dataset — continuing will add more sessions to it.")
@@ -230,6 +240,7 @@ def render() -> None:
                         countdown=settings.countdown_seconds,
                         camera=settings.camera_index,
                         tip=RECORDING_TIPS[round_choice],
+                        csv_path=user_paths.dataset_path,
                     )
                     st.rerun()
             with c2:
@@ -244,9 +255,9 @@ def render() -> None:
                         st.session_state[_REC_PROC_KEY] = None
                     st.rerun()
 
-            _live_recording_progress(gesture)
+            _live_recording_progress(gesture, str(user_paths.dataset_path))
 
-            samples, _ = _read_gesture_counts(gesture)
+            samples, _ = _read_gesture_counts(gesture, user_paths.dataset_path)
             nav_prev, nav_next = st.columns(2)
             with nav_prev:
                 if st.button("Back: Name & action", use_container_width=True):
@@ -269,7 +280,12 @@ def render() -> None:
     elif step == 2:
         gesture = st.session_state.get("wizard_gesture_name", "")
         with card(f"Step 3 — Quality check for '{gesture}'"):
-            report = evaluate_gesture_quality(gesture)
+            report = evaluate_gesture_quality(
+                gesture,
+                csv_path=user_paths.dataset_path,
+                results_dir=user_paths.results_dir,
+                model_path=user_paths.model_path,
+            )
             traffic_light_card(
                 report.samples_check.name,
                 report.samples_check.status,
@@ -304,7 +320,7 @@ def render() -> None:
     # ------------------------------------------------------------------
     elif step == 3:
         gesture = st.session_state.get("wizard_gesture_name", "")
-        df = load_dataset_if_exists(DEFAULT_DATASET_PATH)
+        df = load_dataset_if_exists(user_paths.dataset_path)
         n_classes = int(df["label"].nunique()) if df is not None else 0
 
         with card(f"Step 4 — Retrain classifier with '{gesture}'"):
@@ -320,10 +336,14 @@ def render() -> None:
                 icon=":material/model_training:",
                 disabled=n_classes < 2,
             ):
-                prev_info = _read_best_model_summary()
+                prev_info = _read_best_model_summary(user_paths.model_path)
                 prev_acc = (prev_info or {}).get("metrics", {}).get("holdout_accuracy")
                 with st.spinner("Training KNN, RandomForest, SVM, and LogisticRegression on CPU..."):
-                    summary = train_and_compare()
+                    summary = train_and_compare(
+                        csv_path=user_paths.dataset_path,
+                        models_dir=user_paths.models_dir,
+                        results_dir=user_paths.results_dir,
+                    )
                 new_acc = next(
                     r.holdout_accuracy for r in summary.results if r.is_best
                 )
@@ -352,7 +372,12 @@ def render() -> None:
                 if train_res.get("warning"):
                     st.warning(train_res["warning"])
 
-                post_report = evaluate_gesture_quality(gesture)
+                post_report = evaluate_gesture_quality(
+                    gesture,
+                    csv_path=user_paths.dataset_path,
+                    results_dir=user_paths.results_dir,
+                    model_path=user_paths.model_path,
+                )
                 traffic_light_card(
                     post_report.confusion_check.name,
                     post_report.confusion_check.status,
@@ -360,9 +385,12 @@ def render() -> None:
                     post_report.confusion_check.advice,
                 )
 
-                if list_archived_models():
+                if list_archived_models(user_paths.archive_dir):
                     if st.button("Rollback to previous model", icon=":material/undo:"):
-                        rollback_model()
+                        rollback_model(
+                            model_path=user_paths.model_path,
+                            archive_dir=user_paths.archive_dir,
+                        )
                         st.session_state.pop("wizard_train_result", None)
                         st.toast("Rolled back to previous model.", icon="↩️")
                         st.rerun()
@@ -373,7 +401,7 @@ def render() -> None:
                     st.session_state["wizard_step"] = 2
                     st.rerun()
             with nav_next:
-                model_exists = DEFAULT_MODEL_PATH.exists()
+                model_exists = user_paths.model_path.exists()
                 if st.button(
                     "Next: Test & save",
                     type="primary",
@@ -405,10 +433,15 @@ def render() -> None:
                     "Test in dry-run",
                     type="primary",
                     icon=":material/science:",
-                    disabled=running or not DEFAULT_MODEL_PATH.exists(),
+                    disabled=running or not user_paths.model_path.exists(),
                     use_container_width=True,
                 ):
-                    start_live_process(live=False, presentation=False, camera_index=settings.camera_index)
+                    start_live_process(
+                        live=False,
+                        presentation=False,
+                        camera_index=settings.camera_index,
+                        username=user_paths.username,
+                    )
                     st.toast("Dry-run window launched! Press 'q' when done testing.", icon="🧪")
                     st.rerun()
             with t2:
@@ -441,14 +474,14 @@ def render() -> None:
                     st.rerun()
             with s2:
                 if st.button("Save mapping", type="primary", icon=":material/save:", use_container_width=True):
-                    cfg = load_mapping_config()
+                    cfg = load_mapping_config(user_paths.mapping_path)
                     if chosen_action:
                         cfg["profiles"]["default"]["mapping"][gesture] = chosen_action
                         if allow_pres and use_in_pres:
                             cfg["profiles"]["presentation"]["mapping"][gesture] = chosen_action
                         else:
                             cfg["profiles"]["presentation"]["mapping"].pop(gesture, None)
-                    save_mapping_config(cfg)
+                    save_mapping_config(cfg, user_paths.mapping_path)
                     st.toast(f"Saved '{gesture}' mapping!", icon="✅")
                     st.session_state["wizard_step"] = 0
                     st.session_state.pop("wizard_train_result", None)

@@ -22,6 +22,7 @@ def build_app_command(
     presentation: bool = False,
     camera_index: int = 0,
     profile: Optional[str] = None,
+    username: Optional[str] = None,
 ) -> List[str]:
     """Build the command-line list to invoke app.py using the active Python interpreter."""
     cmd: List[str] = [sys.executable, str(PROJECT_ROOT / "app.py")]
@@ -30,6 +31,8 @@ def build_app_command(
         cmd.append("--presentation")
     elif profile:
         cmd.extend(["--profile", profile])
+    if username and username != "default":
+        cmd.extend(["--user", username])
     cmd.extend(["--camera", str(int(camera_index))])
     return cmd
 
@@ -57,6 +60,7 @@ def start_live_process(
     presentation: bool = False,
     camera_index: int = 0,
     profile: Optional[str] = None,
+    username: Optional[str] = None,
 ) -> subprocess.Popen:
     """Stop any stale process and launch app.py as a background subprocess."""
     stop_live_process()
@@ -65,6 +69,7 @@ def start_live_process(
         presentation=presentation,
         camera_index=camera_index,
         profile=profile,
+        username=username,
     )
     proc = subprocess.Popen(cmd, cwd=str(PROJECT_ROOT))
     st.session_state[_STATE_KEY] = proc

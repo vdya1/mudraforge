@@ -12,11 +12,9 @@ import matplotlib
 import pandas as pd
 import streamlit as st
 
-from src.recorder import DEFAULT_DATASET_PATH, load_dataset_if_exists
+from src.profiles import get_user_paths
+from src.recorder import load_dataset_if_exists
 from src.trainer import (
-    DEFAULT_ARCHIVE_DIR,
-    DEFAULT_MODEL_PATH,
-    DEFAULT_RESULTS_DIR,
     list_archived_models,
     rollback_model,
     train_and_compare,
@@ -26,12 +24,10 @@ from ui.components import card, empty_state, page_header, status_chip_html
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-COMPARISON_CSV: Path = DEFAULT_RESULTS_DIR / "model_comparison.csv"
 
-
-def _load_archive_entries() -> List[Dict[str, Any]]:
+def _load_archive_entries(archive_dir: Path) -> List[Dict[str, Any]]:
     entries: List[Dict[str, Any]] = []
-    for path in list_archived_models(DEFAULT_ARCHIVE_DIR):
+    for path in list_archived_models(archive_dir):
         try:
             art = joblib.load(path)
             metrics = art.get("metrics", {}) if isinstance(art, dict) else {}
@@ -54,12 +50,14 @@ def _load_archive_entries() -> List[Dict[str, Any]]:
 
 
 def render() -> None:
+    user_paths = get_user_paths()
+    comparison_csv = user_paths.results_dir / "model_comparison.csv"
     page_header(
         "Train and compare",
-        "Train KNN, RandomForest, SVM, and LogisticRegression and inspect honest cross-session metrics.",
+        f"Train KNN, RandomForest, SVM, and LogisticRegression (user: {user_paths.username}).",
     )
 
-    df = load_dataset_if_exists(DEFAULT_DATASET_PATH)
+    df = load_dataset_if_exists(user_paths.dataset_path)
     n_classes = int(df["label"].nunique()) if df is not None else 0
     can_train = n_classes >= 2
 
@@ -83,19 +81,23 @@ def render() -> None:
                 use_container_width=True,
             ):
                 with st.spinner("Training KNN, RandomForest, SVM, and LogisticRegression..."):
-                    summary = train_and_compare()
+                    summary = train_and_compare(
+                        csv_path=user_paths.dataset_path,
+                        models_dir=user_paths.models_dir,
+                        results_dir=user_paths.results_dir,
+                    )
                 st.toast(f"Training complete! Best model: {summary.best_model_name}", icon="✅")
                 if summary.warning:
                     st.warning(summary.warning)
                 st.rerun()
 
-    if not COMPARISON_CSV.exists():
+    if not comparison_csv.exists():
         empty_state(
             "No model comparison results yet",
             "Click 'Train all models' above or run 'python scripts/train_models.py' once you have recorded gestures.",
         )
     else:
-        comp_df = pd.read_csv(COMPARISON_CSV)
+        comp_df = pd.read_csv(comparison_csv)
         if comp_df.empty:
             empty_state("Comparison file is empty", "Re-run 'Train all models' to generate metrics.")
         else:
@@ -154,7 +156,7 @@ def render() -> None:
                         options=comp_df["model_name"].tolist(),
                         index=int(comp_df["is_best"].idxmax()) if "is_best" in comp_df else 0,
                     )
-                    cm_png = DEFAULT_RESULTS_DIR / f"confusion_matrix_{selected_model.lower()}.png"
+                    cm_png = user_paths.results_dir / f"confusion_matrix_{selected_model.lower()}.png"
                     if cm_png.exists():
                         st.image(str(cm_png), use_container_width=True)
                     else:
@@ -162,9 +164,9 @@ def render() -> None:
 
     st.write("")
     with card("Model history & Rollback", "Previous models archived automatically before each overwrite"):
-        if DEFAULT_MODEL_PATH.exists():
+        if user_paths.model_path.exists():
             try:
-                cur_art = joblib.load(DEFAULT_MODEL_PATH)
+                cur_art = joblib.load(user_paths.model_path)
                 cur_acc = cur_art.get("metrics", {}).get("holdout_accuracy")
                 acc_txt = f"{cur_acc * 100:.1f}%" if isinstance(cur_acc, (int, float)) else "n/a"
                 st.markdown(
@@ -175,7 +177,7 @@ def render() -> None:
             except Exception:
                 pass
 
-        archives = _load_archive_entries()
+        archives = _load_archive_entries(user_paths.archive_dir)
         if not archives:
             st.caption("No archived models yet. An archive backup is created automatically whenever you retrain.")
         else:
@@ -189,7 +191,11 @@ def render() -> None:
                 r1.write(f"**{item['model_name']}** (`{item['filename']}`)")
                 r2.caption(f"{item['trained_at']} • Acc: {acc_val}")
                 if r3.button("Rollback", key=f"rb_{item['filename']}", use_container_width=True):
-                    rollback_model(archive_path=item["path"])
+                    rollback_model(
+                        archive_path=item["path"],
+                        model_path=user_paths.model_path,
+                        archive_dir=user_paths.archive_dir,
+                    )
                     st.toast(f"Restored model {item['filename']}.", icon="↩️")
                     st.rerun()
 

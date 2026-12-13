@@ -25,6 +25,10 @@ def test_src_imports():
         "src.actions",
         "src.hud",
         "src.gesture_quality",
+        "src.env_checks",
+        "src.sound",
+        "src.packs",
+        "src.profiles",
     ]
     for module_name in modules:
         mod = importlib.import_module(module_name)

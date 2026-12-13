@@ -8,8 +8,8 @@ import pandas as pd
 import streamlit as st
 
 from src.events import read_recent_events
+from src.profiles import get_user_paths
 from src.settings import load_settings
-from src.trainer import DEFAULT_MODEL_PATH
 from ui.components import card, empty_state, page_header, status_chip
 from ui.process_manager import (
     get_process_meta,
@@ -20,13 +20,14 @@ from ui.process_manager import (
 
 
 def render() -> None:
+    user_paths = get_user_paths()
     page_header(
         "Live control",
-        "Start the webcam gesture controller in safe dry-run or live mode.",
+        f"Start the webcam gesture controller in safe dry-run or live mode (user: {user_paths.username}).",
     )
 
-    settings = load_settings()
-    model_ready = DEFAULT_MODEL_PATH.exists()
+    settings = load_settings(user_paths.settings_path)
+    model_ready = user_paths.model_path.exists()
     proc = get_running_process()
     is_running = proc is not None
     meta = get_process_meta()
@@ -88,6 +89,7 @@ def render() -> None:
                     live=(mode == "Live"),
                     presentation=presentation,
                     camera_index=int(camera_idx),
+                    username=user_paths.username,
                 )
                 st.toast(f"Started controller in {mode} mode.", icon="🚀")
                 st.rerun()
@@ -119,7 +121,7 @@ def render() -> None:
         with card("Recent activity", "Latest events recorded in results/events.csv"):
             if st.button("Refresh activity", icon=":material/refresh:"):
                 st.rerun()
-            events = read_recent_events(limit=20)
+            events = read_recent_events(limit=20, events_path=user_paths.events_path)
             if not events:
                 empty_state(
                     "No activity logged yet",

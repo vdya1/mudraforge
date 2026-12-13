@@ -13,6 +13,7 @@ ROOT_DIR = Path(__file__).resolve().parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from src.profiles import get_active_user, list_users, set_active_user
 from ui.theme import inject_theme
 
 
@@ -39,6 +40,21 @@ def main() -> None:
     with st.sidebar:
         st.markdown("### 🖐️ MudraForge")
         st.caption("Forge your own gestures • Offline CPU")
+        users = list_users()
+        active_user = get_active_user()
+        if active_user not in users:
+            users.append(active_user)
+        selected_user = st.selectbox(
+            "User profile",
+            options=users,
+            index=users.index(active_user),
+            key="sidebar_user_profile",
+            help="Each user profile has an isolated folder under users/<name>/.",
+        )
+        if selected_user != active_user:
+            set_active_user(selected_user)
+            st.toast(f"Switched to user '{selected_user}'.", icon="👤")
+            st.rerun()
 
     nav = st.navigation(pages)
     nav.run()

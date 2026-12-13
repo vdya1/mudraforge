@@ -14,8 +14,9 @@ import matplotlib
 import pandas as pd
 import streamlit as st
 
+from src.events import compute_usage_analytics
+from src.profiles import get_user_paths
 from src.settings import PROJECT_ROOT
-from src.trainer import DEFAULT_MODEL_PATH, DEFAULT_RESULTS_DIR
 from ui.components import card, empty_state, page_header, stat_tile
 
 matplotlib.use("Agg")
@@ -43,16 +44,17 @@ def _launch_eval_script(script_name: str) -> bool:
 
 
 def render() -> None:
+    user_paths = get_user_paths()
     page_header(
         "Evaluation",
-        "Honest measurements read directly from results/ — never invented or placeholder metrics.",
+        f"Honest measurements for user '{user_paths.username}' read directly from results/.",
     )
 
-    comp_path = DEFAULT_RESULTS_DIR / "model_comparison.csv"
-    reports_path = DEFAULT_RESULTS_DIR / "classification_reports.json"
-    live_acc_data = _read_json_if_exists(DEFAULT_RESULTS_DIR / "live_accuracy.json")
-    latency_data = _read_json_if_exists(DEFAULT_RESULTS_DIR / "latency.json")
-    false_trig_data = _read_json_if_exists(DEFAULT_RESULTS_DIR / "false_triggers.json")
+    comp_path = user_paths.results_dir / "model_comparison.csv"
+    reports_path = user_paths.results_dir / "classification_reports.json"
+    live_acc_data = _read_json_if_exists(user_paths.results_dir / "live_accuracy.json")
+    latency_data = _read_json_if_exists(user_paths.results_dir / "latency.json")
+    false_trig_data = _read_json_if_exists(user_paths.results_dir / "false_triggers.json")
 
     cross_val = "Not measured yet"
     cross_hint = "Train models with ≥3 sessions"
@@ -121,7 +123,7 @@ def render() -> None:
 
     st.write("")
     with card("Benchmark test runners", "Launch real measurement scripts (writes results to results/)"):
-        model_ready = DEFAULT_MODEL_PATH.exists()
+        model_ready = user_paths.model_path.exists()
         b1, b2, b3 = st.columns(3)
 
         tests_info = [
@@ -152,7 +154,6 @@ def render() -> None:
             key="eval_go_train",
         ):
             st.switch_page("ui/pages/train.py")
-        return
 
     if reports_data:
         with card("Per-gesture recall & F1-score"):
@@ -191,6 +192,29 @@ def render() -> None:
         with card("Stage latency breakdown (ms)"):
             stages = latency_data["stages_ms"]
             st.bar_chart(pd.DataFrame.from_dict(stages, orient="index", columns=["Mean ms"]))
+
+    st.write("")
+    analytics = compute_usage_analytics(user_paths.events_path)
+    with card("Usage analytics", "Computed from real activity logged in results/events.csv"):
+        if analytics["total_events"] == 0:
+            st.caption("No usage events logged yet. Run Live control to collect gesture usage analytics.")
+        else:
+            u1, u2, u3, u4 = st.columns(4)
+            u1.metric("Total events", analytics["total_events"])
+            u2.metric("Live events", analytics["live_events"])
+            u3.metric("Dry-run events", analytics["dry_run_events"])
+            mean_c = analytics["mean_confidence"]
+            u4.metric("Avg confidence", f"{mean_c * 100:.1f}%" if mean_c is not None else "n/a")
+
+            g_col, a_col = st.columns(2)
+            with g_col:
+                if analytics["top_gestures"]:
+                    st.caption("Most recognized gestures")
+                    st.bar_chart(pd.Series(analytics["top_gestures"], name="Count"))
+            with a_col:
+                if analytics["top_actions"]:
+                    st.caption("Most triggered actions")
+                    st.bar_chart(pd.Series(analytics["top_actions"], name="Count"))
 
 
 render()
