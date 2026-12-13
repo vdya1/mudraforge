@@ -9,14 +9,18 @@
         "point": "next_slide",
         "peace": "prev_slide",
         "fist": "play_pause",
-        "thumbs_up": "volume_up"
+        "thumbs_up": "volume_up",
+        "swipe_right": "next_slide",
+        "swipe_left": "prev_slide"
       }
     },
     "presentation": {
       "arm_gesture": "open_palm",
       "mapping": {
         "point": "next_slide",
-        "peace": "prev_slide"
+        "peace": "prev_slide",
+        "swipe_right": "next_slide",
+        "swipe_left": "prev_slide"
       }
     }
   }

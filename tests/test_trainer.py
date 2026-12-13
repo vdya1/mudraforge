@@ -139,3 +139,33 @@ def test_single_class_dataset_raises_clear_error(tmp_path: Path) -> None:
             models_dir=tmp_path / "models",
             results_dir=tmp_path / "results",
         )
+
+
+def test_single_label_per_session_group_cv_is_accurate(tmp_path: Path) -> None:
+    """When each session_id holds only one gesture, StratifiedGroupKFold keeps CV balanced."""
+    csv_path = tmp_path / "data" / "gestures.csv"
+    rng = np.random.default_rng(77)
+
+    for idx in range(4):
+        rec_l = GestureRecorder(csv_path=csv_path, session_id=f"left_s{idx}")
+        rec_l.save_batch(
+            "swipe_left",
+            -3.0 + rng.normal(0.0, 0.25, size=(25, FEATURE_DIM)).astype(np.float32),
+        )
+        rec_r = GestureRecorder(csv_path=csv_path, session_id=f"right_s{idx}")
+        rec_r.save_batch(
+            "swipe_right",
+            3.0 + rng.normal(0.0, 0.25, size=(25, FEATURE_DIM)).astype(np.float32),
+        )
+
+    summary = train_and_compare(
+        csv_path=csv_path,
+        models_dir=tmp_path / "models",
+        results_dir=tmp_path / "results",
+    )
+
+    assert summary.warning is None
+    assert all(r.split_strategy == "group_session" for r in summary.results)
+    best = next(r for r in summary.results if r.is_best)
+    assert best.cv_macro_f1_mean >= 0.9
+    assert best.holdout_accuracy >= 0.9

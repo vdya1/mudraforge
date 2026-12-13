@@ -29,6 +29,7 @@ from sklearn.metrics import (
 from sklearn.model_selection import (
     GroupKFold,
     GroupShuffleSplit,
+    StratifiedGroupKFold,
     StratifiedKFold,
     StratifiedShuffleSplit,
 )
@@ -119,10 +120,26 @@ def _split_train_test(
         train_idx, test_idx = next(splitter.split(X, y, groups))
         train_classes = set(np.unique(y[train_idx]))
         test_classes = set(np.unique(y[test_idx]))
-        if train_classes == unique_classes and len(test_classes) >= 1 and len(test_idx) > 0:
+        if train_classes == unique_classes and test_classes == unique_classes and len(test_idx) > 0:
             return train_idx, test_idx, "group_session", None
 
-        # Retry per-label group holdout or fallback if random session split dropped an entire class
+        min_sessions_per_class = min(
+            int(np.unique(groups[y == c]).size) for c in unique_classes
+        )
+        if min_sessions_per_class >= 2:
+            sgkf = StratifiedGroupKFold(
+                n_splits=min(4, min_sessions_per_class),
+                shuffle=True,
+                random_state=random_state,
+            )
+            train_idx, test_idx = next(sgkf.split(X, y, groups))
+            if (
+                set(np.unique(y[train_idx])) == unique_classes
+                and set(np.unique(y[test_idx])) == unique_classes
+            ):
+                return train_idx, test_idx, "group_session", None
+
+        # Fall back to stratified split if session holdout cannot preserve all classes
         warning_msg = (
             "Session-based GroupShuffleSplit could not keep all gesture classes in training "
             "(record at least 3 independent sessions per gesture). Falling back to stratified split; "
@@ -148,9 +165,20 @@ def _cross_validate_pipeline(
     groups_train: np.ndarray,
     use_group_cv: bool,
 ) -> Tuple[float, float]:
-    """Run GroupKFold (up to 5 folds) or StratifiedKFold fallback and return (mean, std) macro-F1."""
+    """Run StratifiedGroupKFold / GroupKFold (up to 5 folds) or StratifiedKFold fallback."""
     unique_groups = int(np.unique(groups_train).size)
-    if use_group_cv and unique_groups >= 2:
+    unique_classes_train = np.unique(y_train)
+    min_sessions_per_class = (
+        min(int(np.unique(groups_train[y_train == c]).size) for c in unique_classes_train)
+        if unique_classes_train.size > 0
+        else 0
+    )
+
+    if use_group_cv and min_sessions_per_class >= 2:
+        n_splits = min(5, min_sessions_per_class)
+        cv = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=42)
+        splits = list(cv.split(X_train, y_train, groups_train))
+    elif use_group_cv and unique_groups >= 2:
         n_splits = min(5, unique_groups)
         cv = GroupKFold(n_splits=n_splits)
         splits = list(cv.split(X_train, y_train, groups_train))
@@ -168,7 +196,16 @@ def _cross_validate_pipeline(
         est = build_candidate_pipelines()[model_name]
         est.fit(X_train[fold_train], y_train[fold_train])
         preds = est.predict(X_train[fold_val])
-        fold_f1 = float(f1_score(y_train[fold_val], preds, average="macro", zero_division=0))
+        present_labels = np.unique(y_train[fold_val])
+        fold_f1 = float(
+            f1_score(
+                y_train[fold_val],
+                preds,
+                labels=present_labels,
+                average="macro",
+                zero_division=0,
+            )
+        )
         scores.append(fold_f1)
 
     if not scores:
