@@ -94,6 +94,10 @@ def run_live_app(
         screen_w = _get_screen_width()
         cv2.resizeWindow(window_name, 320, 240)
         cv2.moveWindow(window_name, max(20, screen_w - 340), 20)
+        try:
+            cv2.setWindowProperty(window_name, cv2.WND_PROP_TOPMOST, 1)
+        except Exception:
+            pass
         print(
             "\nPRESENTATION MODE ACTIVE: Start your slideshow (press F5 in PowerPoint / "
             "Google Slides) and keep the slideshow window focused.\n"

@@ -81,7 +81,11 @@ def run_false_trigger_test(
         return 1
 
     smoother = PredictionSmoother.from_settings(settings)
-    controller = ActionController(dry_run=True, settings=settings)
+    controller = ActionController(
+        dry_run=True,
+        settings=settings,
+        events_path=results_dir / "events.csv",
+    )
     controller.toggle_arm(now=0.0)  # Arm in dry-run so we test real smoother/neutral protection
 
     triggered_events: List[Dict[str, object]] = []

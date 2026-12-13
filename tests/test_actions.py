@@ -15,7 +15,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from src.actions import ActionController, default_mapping_data, save_mapping_config
+from src.actions import ActionController, default_mapping_data, get_profile_mapping, save_mapping_config
 from src.events import read_recent_events
 from src.hud import HudState, render_hud
 from src.settings import Settings
@@ -198,3 +198,75 @@ def test_render_hud_in_normal_and_presentation_modes() -> None:
     out_pres = render_hud(small.copy(), state_pres)
     assert out_pres.shape == small.shape
     assert np.any(out_pres > 0)
+
+
+def test_arm_hold_survives_brief_flicker_and_has_toggle_cooldown(tmp_path: Path) -> None:
+    """Brief None flicker (<0.35s) keeps hold progress; cooldown prevents instant re-disarm."""
+    ctrl = _make_controller(tmp_path, dry_run=True)
+
+    ctrl.update("open_palm", confidence=0.9, hand_present=True, now=10.0)
+    ctrl.update("open_palm", confidence=0.9, hand_present=True, now=11.0)
+    # 0.1s prediction flicker (None, hand still visible) should not reset hold start
+    ctrl.update(None, confidence=0.0, hand_present=True, now=11.1)
+    out_arm = ctrl.update("open_palm", confidence=0.9, hand_present=True, now=11.6)
+    assert out_arm.armed is True
+    assert out_arm.toast == "ARMED"
+
+    # Release briefly (>0.35s) and re-show open_palm within 2.0s toggle cooldown -> stays ARMED
+    ctrl.update(None, confidence=0.0, hand_present=True, now=12.1)
+    out_cd = ctrl.update("open_palm", confidence=0.9, hand_present=True, now=13.0)
+    assert out_cd.armed is True
+
+    # After 2.0s cooldown passes, a >=0.35s release, and another 1.5s hold -> disarms cleanly
+    ctrl.update(None, confidence=0.0, hand_present=True, now=14.0)
+    ctrl.update(None, confidence=0.0, hand_present=True, now=14.4)
+    ctrl.update("open_palm", confidence=0.9, hand_present=True, now=14.5)
+    out_disarm = ctrl.update("open_palm", confidence=0.9, hand_present=True, now=16.1)
+    assert out_disarm.armed is False
+    assert out_disarm.toast == "DISARMED"
+
+
+def test_disarmed_mapped_gesture_returns_helpful_toast(tmp_path: Path) -> None:
+    """Showing a mapped gesture while DISARMED provides a helpful arming toast."""
+    ctrl = _make_controller(tmp_path, dry_run=False)
+    out = ctrl.update("point", confidence=0.95, hand_present=True, now=1.0)
+    assert out.triggered is False
+    assert out.toast is not None
+    assert "DISARMED" in out.toast
+    assert "open_palm" in out.toast
+
+
+def test_failsafe_exception_disarms_without_crashing(tmp_path: Path) -> None:
+    """PyAutoGUI FailSafeException disarms safely and returns a warning toast instead of crashing."""
+    class FailSafeException(Exception):
+        pass
+
+    def _fail_dispatch(_act: str) -> None:
+        raise FailSafeException("Corner triggered")
+
+    cfg_path = tmp_path / "mapping.json"
+    save_mapping_config(default_mapping_data(), cfg_path)
+    ctrl = ActionController(
+        config_path=cfg_path,
+        dry_run=False,
+        events_path=tmp_path / "events.csv",
+        dispatcher=_fail_dispatch,
+    )
+    ctrl.toggle_arm(now=0.0)
+    assert ctrl.armed is True
+
+    out = ctrl.update("point", confidence=0.95, hand_present=True, now=1.0)
+    assert out.triggered is False
+    assert ctrl.armed is False
+    assert out.toast is not None and "FAILSAFE" in out.toast
+
+
+def test_profile_mapping_excludes_arm_gesture() -> None:
+    """get_profile_mapping removes arm_gesture and neutral even if present in JSON."""
+    cfg = default_mapping_data()
+    cfg["profiles"]["default"]["mapping"]["open_palm"] = "screenshot"
+    cfg["profiles"]["default"]["mapping"]["neutral"] = "play_pause"
+    _, arm_g, mapping = get_profile_mapping(cfg, "default")
+    assert arm_g == "open_palm"
+    assert "open_palm" not in mapping
+    assert "neutral" not in mapping

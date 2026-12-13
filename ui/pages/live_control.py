@@ -4,9 +4,11 @@ Starts/stops app.py as a subprocess and displays real activity from results/even
 """
 from __future__ import annotations
 
+import joblib
 import pandas as pd
 import streamlit as st
 
+from src.actions import ACTION_LABELS, get_profile_mapping, load_mapping_config
 from src.events import read_recent_events
 from src.profiles import get_user_paths
 from src.settings import load_settings
@@ -114,6 +116,37 @@ def render() -> None:
             key="live_empty_add",
         ):
             st.switch_page("ui/pages/add_gesture.py")
+    else:
+        mapping_cfg = load_mapping_config(user_paths.mapping_path)
+        prof_name = "presentation" if presentation else None
+        resolved_prof, arm_g, prof_map = get_profile_mapping(mapping_cfg, prof_name)
+        trained_labels: set[str] = set()
+        try:
+            art = joblib.load(user_paths.model_path)
+            if isinstance(art, dict):
+                trained_labels = {str(lbl) for lbl in art.get("labels", [])}
+        except Exception:
+            trained_labels = set()
+
+        with card(
+            "Active gestures & model readiness",
+            f"Profile: '{resolved_prof}' • Arming gesture: '{arm_g}' (hold {settings.arm_hold_seconds:.1f}s or press 'a')",
+        ):
+            arm_status = "Ready in model" if arm_g in trained_labels else "Not recorded/trained yet (use 'a' key)"
+            readiness_rows = [
+                {
+                    "Gesture": arm_g,
+                    "Action": "Arm / Disarm toggle",
+                    "Status": arm_status,
+                }
+            ]
+            for g_name, act_key in prof_map.items():
+                readiness_rows.append({
+                    "Gesture": g_name,
+                    "Action": ACTION_LABELS.get(act_key, act_key),
+                    "Status": "Ready in model" if g_name in trained_labels else "Not recorded/trained yet",
+                })
+            st.dataframe(pd.DataFrame(readiness_rows), use_container_width=True, hide_index=True)
 
     col_events, col_keys = st.columns([1.4, 1])
 

@@ -89,7 +89,11 @@ def run_latency_benchmark(
         return 1
 
     smoother = PredictionSmoother.from_settings(settings)
-    controller = ActionController(dry_run=True, settings=settings)
+    controller = ActionController(
+        dry_run=True,
+        settings=settings,
+        events_path=results_dir / "events.csv",
+    )
 
     timings: Dict[str, List[float]] = {
         "camera_read": [],

@@ -154,7 +154,7 @@ def get_profile_mapping(
     mapping = {
         str(k): str(v)
         for k, v in profile_obj.get("mapping", {}).items()
-        if str(k) != "neutral"
+        if str(k) not in ("neutral", arm_gesture)
     }
     if chosen == "presentation":
         mapping = {
@@ -203,6 +203,7 @@ def execute_os_action(
     import pyautogui
 
     pyautogui.FAILSAFE = True
+    pyautogui.PAUSE = 0.0
 
     if action == "next_slide":
         pyautogui.press("right")
@@ -240,6 +241,9 @@ class ActionController:
     Starts DISARMED and in dry-run mode unless `dry_run=False` (--live) is passed.
     """
 
+    _ARM_TOGGLE_COOLDOWN: float = 2.0
+    _ARM_RELEASE_GRACE: float = 0.35
+
     def __init__(
         self,
         config_path: Optional[Path | str] = None,
@@ -268,6 +272,9 @@ class ActionController:
 
         self._arm_hold_start: Optional[float] = None
         self._arm_toggled_this_hold: bool = False
+        self._arm_release_start: Optional[float] = None
+        self._last_arm_toggle_time: float = -1e9
+        self._last_disarmed_toast_time: float = -1e9
         self._last_hand_time: Optional[float] = None
         self._last_action_time: float = -1e9
         self._last_logged_gesture: Optional[str] = None
@@ -303,6 +310,8 @@ class ActionController:
         self._last_hand_time = ts
         self._arm_hold_start = None
         self._arm_toggled_this_hold = False
+        self._arm_release_start = None
+        self._last_arm_toggle_time = ts
         state_action = "arm" if self.armed else "disarm"
         log_event(
             gesture="hotkey_a",
@@ -315,14 +324,23 @@ class ActionController:
         logger.info("Manual toggle -> %s.", state_action.upper())
         return self.armed
 
-    def _run_action(self, action: str) -> None:
+    def _run_action(self, action: str) -> Tuple[bool, Optional[str]]:
         if self.dry_run:
             logger.info("[DRY-RUN] Would execute action: %s", action)
-            return
-        if self._dispatcher is not None:
-            self._dispatcher(action)
-        else:
-            execute_os_action(action, screenshots_dir=self.screenshots_dir)
+            return True, None
+        try:
+            if self._dispatcher is not None:
+                self._dispatcher(action)
+            else:
+                execute_os_action(action, screenshots_dir=self.screenshots_dir)
+            return True, None
+        except Exception as exc:
+            if type(exc).__name__ == "FailSafeException":
+                self.armed = False
+                logger.warning("PyAutoGUI FailSafe triggered; disarmed safely.")
+                return False, "FAILSAFE: move mouse from corner"
+            logger.exception("Failed executing action '%s': %s", action, exc)
+            return False, f"Action error: {action}"
 
     def update(
         self,
@@ -342,6 +360,7 @@ class ActionController:
         if not hand_present:
             self._arm_hold_start = None
             self._arm_toggled_this_hold = False
+            self._arm_release_start = None
             self._last_logged_gesture = None
             if (
                 self.armed
@@ -380,8 +399,21 @@ class ActionController:
 
         self._last_hand_time = ts
 
-        # 2. Handle arming gesture hold (default 1.5s)
+        # 2. Handle arming gesture hold (default 1.5s, with post-toggle cooldown)
         if gesture == self.arm_gesture:
+            self._arm_release_start = None
+            if (ts - self._last_arm_toggle_time) < self._ARM_TOGGLE_COOLDOWN:
+                return ActionOutcome(
+                    armed=self.armed,
+                    dry_run=self.dry_run,
+                    triggered=False,
+                    action=None,
+                    mapped_action="arm_toggle",
+                    arm_progress=0.0,
+                    toast=None,
+                    profile=self.active_profile,
+                )
+
             if self._arm_hold_start is None:
                 self._arm_hold_start = ts
                 self._arm_toggled_this_hold = False
@@ -391,6 +423,7 @@ class ActionController:
             if not self._arm_toggled_this_hold and held >= self.arm_hold_seconds:
                 self.armed = not self.armed
                 self._arm_toggled_this_hold = True
+                self._last_arm_toggle_time = ts
                 state_action = "arm" if self.armed else "disarm"
                 log_event(
                     gesture=gesture,
@@ -422,8 +455,18 @@ class ActionController:
                 profile=self.active_profile,
             )
 
-        self._arm_hold_start = None
-        self._arm_toggled_this_hold = False
+        if gesture is None:
+            if self._arm_hold_start is not None:
+                if self._arm_release_start is None:
+                    self._arm_release_start = ts
+                elif (ts - self._arm_release_start) >= self._ARM_RELEASE_GRACE:
+                    self._arm_hold_start = None
+                    self._arm_toggled_this_hold = False
+                    self._arm_release_start = None
+        else:
+            self._arm_hold_start = None
+            self._arm_toggled_this_hold = False
+            self._arm_release_start = None
 
         # 3. Neutral or unrecognized gesture never triggers an action
         if gesture is None or gesture == "neutral":
@@ -474,6 +517,12 @@ class ActionController:
                     events_path=self.events_path,
                 )
                 self._last_logged_gesture = gesture
+            disarmed_toast: Optional[str] = None
+            if (ts - self._last_disarmed_toast_time) >= 2.0:
+                disarmed_toast = (
+                    f"DISARMED - hold {self.arm_gesture} {self.arm_hold_seconds:.1f}s or press 'a'"
+                )
+                self._last_disarmed_toast_time = ts
             return ActionOutcome(
                 armed=self.armed,
                 dry_run=self.dry_run,
@@ -481,7 +530,7 @@ class ActionController:
                 action=None,
                 mapped_action=mapped_action,
                 arm_progress=0.0,
-                toast=None,
+                toast=disarmed_toast,
                 profile=self.active_profile,
             )
 
@@ -510,7 +559,27 @@ class ActionController:
 
         self._last_action_time = ts
         self._last_logged_gesture = gesture
-        self._run_action(mapped_action)
+        ok, err_toast = self._run_action(mapped_action)
+        if not ok:
+            log_event(
+                gesture=gesture,
+                confidence=confidence,
+                action=f"error:{mapped_action}",
+                armed=self.armed,
+                dry_run=self.dry_run,
+                events_path=self.events_path,
+            )
+            return ActionOutcome(
+                armed=self.armed,
+                dry_run=self.dry_run,
+                triggered=False,
+                action=None,
+                mapped_action=mapped_action,
+                arm_progress=0.0,
+                toast=err_toast,
+                profile=self.active_profile,
+            )
+
         log_event(
             gesture=gesture,
             confidence=confidence,

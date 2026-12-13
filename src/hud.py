@@ -182,7 +182,7 @@ def render_hud(frame: np.ndarray, state: HudState) -> np.ndarray:
     """Render either the compact Presentation HUD or the full Live HUD onto `frame`."""
     import cv2
 
-    arm_text = "✓ ARMED" if state.armed else "DISARMED"
+    arm_text = "ARMED [ON]" if state.armed else "DISARMED"
     arm_color = COLOR_GREEN if state.armed else COLOR_GREY
     mode_text = "DRY-RUN" if state.dry_run else "LIVE"
     mode_color = COLOR_AMBER if state.dry_run else COLOR_RED

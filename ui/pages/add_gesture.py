@@ -164,18 +164,32 @@ def render() -> None:
             if valid_name and valid_name in existing_labels:
                 st.info(f"'{valid_name}' already exists in your dataset — continuing will add more sessions to it.")
 
+            arm_gesture = str(mapping_cfg.get("arm_gesture", "open_palm"))
+            is_reserved = valid_name in (arm_gesture, "neutral")
+            if valid_name == arm_gesture:
+                st.info(
+                    f"'{arm_gesture}' is reserved as the arming/disarming toggle gesture and cannot trigger another action."
+                )
+            elif valid_name == "neutral":
+                st.info("'neutral' is reserved as the idle pose and never triggers an action.")
+
             action_choices = [*AVAILABLE_ACTIONS, "(None — arming / neutral only)"]
-            default_action = st.session_state.get("wizard_action", AVAILABLE_ACTIONS[0])
+            default_action = (
+                "(None — arming / neutral only)"
+                if is_reserved
+                else st.session_state.get("wizard_action", AVAILABLE_ACTIONS[0])
+            )
             action_idx = action_choices.index(default_action) if default_action in action_choices else 0
             chosen_action = st.selectbox(
                 "Action to trigger when armed",
                 options=action_choices,
                 index=action_idx,
+                disabled=is_reserved,
                 format_func=lambda k: ACTION_LABELS.get(k, k),
             )
 
             preview_label = valid_name or "gesture_name"
-            preview_act = None if chosen_action.startswith("(") else chosen_action
+            preview_act = None if (is_reserved or chosen_action.startswith("(")) else chosen_action
             st.markdown(
                 f"Live preview: {status_chip_html(preview_label, tone='neutral')} {action_chip_html(preview_act)}",
                 unsafe_allow_html=True,
@@ -476,14 +490,17 @@ def render() -> None:
             with s2:
                 if st.button("Save mapping", type="primary", icon=":material/save:", use_container_width=True):
                     cfg = load_mapping_config(user_paths.mapping_path)
-                    if chosen_action:
+                    arm_gesture = str(cfg.get("arm_gesture", "open_palm"))
+                    if gesture in (arm_gesture, "neutral"):
+                        st.info(f"'{gesture}' is reserved ({'arming toggle' if gesture == arm_gesture else 'idle/neutral'}) and was not mapped to an action.")
+                    elif chosen_action:
                         cfg["profiles"]["default"]["mapping"][gesture] = chosen_action
                         if allow_pres and use_in_pres:
                             cfg["profiles"]["presentation"]["mapping"][gesture] = chosen_action
                         else:
                             cfg["profiles"]["presentation"]["mapping"].pop(gesture, None)
                     save_mapping_config(cfg, user_paths.mapping_path)
-                    st.toast(f"Saved '{gesture}' mapping!", icon="✅")
+                    st.toast(f"Saved '{gesture}'!", icon="✅")
                     st.session_state["wizard_step"] = 0
                     st.session_state.pop("wizard_train_result", None)
                     st.switch_page("ui/pages/gestures.py")
