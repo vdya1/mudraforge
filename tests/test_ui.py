@@ -75,3 +75,14 @@ def test_all_dashboard_pages_render_without_exception() -> None:
         at = AppTest.from_file(str(ROOT_DIR / page_rel), default_timeout=15)
         at.run()
         assert not at.exception, f"{page_rel} raised exception: {at.exception}"
+
+
+def test_add_gesture_wizard_step2_renders_progress_fragment() -> None:
+    """Verify Step 2 of Add Gesture renders the live progress fragment without NameError."""
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT_DIR / "ui/pages/add_gesture.py"), default_timeout=15)
+    at.session_state["wizard_step"] = 1
+    at.session_state["wizard_gesture_name"] = "point"
+    at.run()
+    assert not at.exception, f"Step 2 raised exception: {at.exception}"
