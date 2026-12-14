@@ -70,6 +70,10 @@ def render() -> None:
             st.info(
                 "Presentation mode reminder: start your slideshow (F5) and keep the slideshow window focused."
             )
+        if mode == "Dry-run":
+            st.caption(
+                "Dry-run mode is active (no keys or volume changes will be sent). Switch to 'Live' above to control VLC, PowerPoint, or system volume."
+            )
 
         b1, b2, _ = st.columns([1, 1, 1.5])
         with b1:
@@ -132,6 +136,11 @@ def render() -> None:
             "Active gestures & model readiness",
             f"Profile: '{resolved_prof}' • Arming gesture: '{arm_g}' (hold {settings.arm_hold_seconds:.1f}s or press 'a')",
         ):
+            if arm_g not in trained_labels:
+                st.warning(
+                    f"'{arm_g}' is not in your trained model, so hands-free arming cannot trigger. "
+                    f"Click the camera preview window and press 'a' to ARM, or record '{arm_g}' in Add gesture."
+                )
             arm_status = "Ready in model" if arm_g in trained_labels else "Not recorded/trained yet (use 'a' key)"
             readiness_rows = [
                 {

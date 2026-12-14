@@ -15,6 +15,8 @@ import streamlit as st
 from src.actions import (
     ACTION_LABELS,
     AVAILABLE_ACTIONS,
+    get_assigned_actions,
+    get_available_actions_for_gesture,
     load_mapping_config,
     save_mapping_config,
 )
@@ -173,13 +175,26 @@ def render() -> None:
             elif valid_name == "neutral":
                 st.info("'neutral' is reserved as the idle pose and never triggers an action.")
 
-            action_choices = [*AVAILABLE_ACTIONS, "(None — arming / neutral only)"]
-            default_action = (
-                "(None — arming / neutral only)"
-                if is_reserved
-                else st.session_state.get("wizard_action", AVAILABLE_ACTIONS[0])
+            assigned = get_assigned_actions(
+                mapping_cfg,
+                profile_name="default",
+                exclude_gesture=valid_name,
             )
-            action_idx = action_choices.index(default_action) if default_action in action_choices else 0
+            free_actions = get_available_actions_for_gesture(
+                mapping_cfg,
+                profile_name="default",
+                current_gesture=valid_name,
+            )
+
+            action_choices = [*free_actions, "(None — arming / neutral only)"]
+            saved_action = st.session_state.get("wizard_action")
+            if is_reserved:
+                default_action = "(None — arming / neutral only)"
+            elif saved_action in free_actions:
+                default_action = saved_action
+            else:
+                default_action = action_choices[0]
+            action_idx = action_choices.index(default_action)
             chosen_action = st.selectbox(
                 "Action to trigger when armed",
                 options=action_choices,
@@ -187,6 +202,19 @@ def render() -> None:
                 disabled=is_reserved,
                 format_func=lambda k: ACTION_LABELS.get(k, k),
             )
+
+            if not is_reserved and not free_actions:
+                st.warning(
+                    "All actions are currently assigned to existing gestures. "
+                    "Free or edit an action on the Gestures page, or record this gesture as unmapped."
+                )
+
+            if assigned:
+                blocked_lines = "  •  ".join(
+                    f"🔒 **{ACTION_LABELS.get(act, act)}** → `{owner}`"
+                    for act, owner in assigned.items()
+                )
+                st.caption(f"Blocked (already assigned): {blocked_lines}")
 
             preview_label = valid_name or "gesture_name"
             preview_act = None if (is_reserved or chosen_action.startswith("(")) else chosen_action
@@ -491,8 +519,19 @@ def render() -> None:
                 if st.button("Save mapping", type="primary", icon=":material/save:", use_container_width=True):
                     cfg = load_mapping_config(user_paths.mapping_path)
                     arm_gesture = str(cfg.get("arm_gesture", "open_palm"))
+                    assigned_now = get_assigned_actions(
+                        cfg,
+                        profile_name="default",
+                        exclude_gesture=gesture,
+                    )
                     if gesture in (arm_gesture, "neutral"):
                         st.info(f"'{gesture}' is reserved ({'arming toggle' if gesture == arm_gesture else 'idle/neutral'}) and was not mapped to an action.")
+                    elif chosen_action and chosen_action in assigned_now:
+                        st.error(
+                            f"Action '{ACTION_LABELS.get(chosen_action, chosen_action)}' is already assigned to "
+                            f"'{assigned_now[chosen_action]}'. Choose another action or update it on the Gestures page."
+                        )
+                        st.stop()
                     elif chosen_action:
                         cfg["profiles"]["default"]["mapping"][gesture] = chosen_action
                         if allow_pres and use_in_pres:

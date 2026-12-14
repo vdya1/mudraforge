@@ -41,6 +41,7 @@ class HudState:
     env_warnings: Tuple[str, ...] = ()
     large_hud: bool = False
     arm_gesture: str = "open_palm"
+    arm_gesture_available: bool = True
 
 
 def _draw_rounded_rect(
@@ -243,11 +244,16 @@ def render_hud(frame: np.ndarray, state: HudState) -> np.ndarray:
     chip_y = 140 if state.large_hud else 114
     chip_scale = 0.50 if state.large_hud else 0.42
     if not state.armed:
+        arm_prompt = (
+            f"Hold {state.arm_gesture} to ARM"
+            if state.arm_gesture_available
+            else "Press 'a' to ARM"
+        )
         _draw_pill(
             frame,
             24,
             chip_y,
-            f"Hold {state.arm_gesture} to ARM",
+            arm_prompt,
             (35, 95, 165),
             COLOR_WHITE,
             font_scale=chip_scale,

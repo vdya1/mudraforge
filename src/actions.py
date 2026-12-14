@@ -163,6 +163,34 @@ def get_profile_mapping(
     return chosen, arm_gesture, mapping
 
 
+def get_assigned_actions(
+    config: Dict[str, Any],
+    profile_name: str = "default",
+    exclude_gesture: Optional[str] = None,
+) -> Dict[str, str]:
+    """Return `{action_key: gesture_name}` for all actions mapped in `profile_name`."""
+    _, _, mapping = get_profile_mapping(config, profile_name)
+    return {
+        act: gest
+        for gest, act in mapping.items()
+        if gest != exclude_gesture
+    }
+
+
+def get_available_actions_for_gesture(
+    config: Dict[str, Any],
+    profile_name: str = "default",
+    current_gesture: Optional[str] = None,
+) -> List[str]:
+    """Return actions not yet assigned to any other gesture in `profile_name`."""
+    assigned = get_assigned_actions(
+        config,
+        profile_name=profile_name,
+        exclude_gesture=current_gesture,
+    )
+    return [act for act in AVAILABLE_ACTIONS if act not in assigned]
+
+
 def _windows_pycaw_volume(action: str) -> bool:
     """Adjust Windows master volume via pycaw if available. Returns True if handled."""
     if sys.platform != "win32":
@@ -253,6 +281,7 @@ class ActionController:
         events_path: Optional[Path] = None,
         screenshots_dir: Optional[Path] = None,
         dispatcher: Optional[Callable[[str], None]] = None,
+        arm_gesture_available: bool = True,
     ) -> None:
         self.config_path = Path(config_path) if config_path is not None else DEFAULT_MAPPING_PATH
         self.requested_profile = profile
@@ -263,6 +292,7 @@ class ActionController:
             Path(screenshots_dir) if screenshots_dir is not None else DEFAULT_SCREENSHOTS_DIR
         )
         self._dispatcher = dispatcher
+        self.arm_gesture_available = bool(arm_gesture_available)
 
         self.armed: bool = False
         self.active_profile: str = "default"
@@ -519,9 +549,12 @@ class ActionController:
                 self._last_logged_gesture = gesture
             disarmed_toast: Optional[str] = None
             if (ts - self._last_disarmed_toast_time) >= 2.0:
-                disarmed_toast = (
-                    f"DISARMED - hold {self.arm_gesture} {self.arm_hold_seconds:.1f}s or press 'a'"
-                )
+                if self.arm_gesture_available:
+                    disarmed_toast = (
+                        f"DISARMED - hold {self.arm_gesture} {self.arm_hold_seconds:.1f}s or press 'a'"
+                    )
+                else:
+                    disarmed_toast = "DISARMED - click preview & press 'a' to ARM"
                 self._last_disarmed_toast_time = ts
             return ActionOutcome(
                 armed=self.armed,

@@ -14,6 +14,8 @@ import streamlit as st
 from src.actions import (
     ACTION_LABELS,
     AVAILABLE_ACTIONS,
+    get_assigned_actions,
+    get_available_actions_for_gesture,
     get_profile_mapping,
     load_mapping_config,
     save_mapping_config,
@@ -159,7 +161,17 @@ def render() -> None:
 
                 with st.expander("Manage"):
                     if label not in (arm_gesture, "neutral"):
-                        action_options = ["(Unmapped)", *AVAILABLE_ACTIONS]
+                        assigned_other = get_assigned_actions(
+                            mapping_cfg,
+                            profile_name="default",
+                            exclude_gesture=label,
+                        )
+                        free_actions = get_available_actions_for_gesture(
+                            mapping_cfg,
+                            profile_name="default",
+                            current_gesture=label,
+                        )
+                        action_options = ["(Unmapped)", *free_actions]
                         cur_idx = (
                             action_options.index(mapped_action)
                             if mapped_action in action_options
@@ -172,6 +184,12 @@ def render() -> None:
                             format_func=lambda k: ACTION_LABELS.get(k, k),
                             key=f"map_sel_{label}",
                         )
+                        if assigned_other:
+                            blocked_str = ", ".join(
+                                f"{ACTION_LABELS.get(a, a)} ({g})"
+                                for a, g in assigned_other.items()
+                            )
+                            st.caption(f"Blocked (already mapped): {blocked_str}")
                         in_pres = label in pres_map
                         allow_pres = chosen_action in ("next_slide", "prev_slide")
                         pres_checked = st.checkbox(

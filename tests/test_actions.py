@@ -15,7 +15,14 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from src.actions import ActionController, default_mapping_data, get_profile_mapping, save_mapping_config
+from src.actions import (
+    ActionController,
+    default_mapping_data,
+    get_assigned_actions,
+    get_available_actions_for_gesture,
+    get_profile_mapping,
+    save_mapping_config,
+)
 from src.events import read_recent_events
 from src.hud import HudState, render_hud
 from src.settings import Settings
@@ -270,3 +277,41 @@ def test_profile_mapping_excludes_arm_gesture() -> None:
     assert arm_g == "open_palm"
     assert "open_palm" not in mapping
     assert "neutral" not in mapping
+
+
+def test_assigned_and_available_actions_prevent_duplicates() -> None:
+    """Already-mapped actions are blocked for new gestures while preserved for the owner."""
+    cfg = default_mapping_data()
+    assigned_for_new = get_assigned_actions(cfg, profile_name="default", exclude_gesture=None)
+    assert assigned_for_new["play_pause"] == "fist"
+    assert assigned_for_new["next_slide"] == "point"
+
+    available_for_new = get_available_actions_for_gesture(
+        cfg, profile_name="default", current_gesture=None
+    )
+    assert "play_pause" not in available_for_new
+    assert "next_slide" not in available_for_new
+    assert "screenshot" in available_for_new
+
+    available_for_fist = get_available_actions_for_gesture(
+        cfg, profile_name="default", current_gesture="fist"
+    )
+    assert "play_pause" in available_for_fist
+    assert "next_slide" not in available_for_fist
+
+
+def test_disarmed_toast_when_arm_gesture_not_trained(tmp_path: Path) -> None:
+    """When arm_gesture is absent from the trained model, toast instructs pressing 'a'."""
+    cfg_path = tmp_path / "mapping.json"
+    save_mapping_config(default_mapping_data(), cfg_path)
+    ctrl = ActionController(
+        config_path=cfg_path,
+        dry_run=False,
+        events_path=tmp_path / "events.csv",
+        arm_gesture_available=False,
+    )
+    out = ctrl.update("fist", confidence=0.9, hand_present=True, now=1.0)
+    assert out.triggered is False
+    assert out.toast is not None
+    assert "press 'a'" in out.toast
+    assert "open_palm" not in out.toast

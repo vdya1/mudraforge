@@ -74,6 +74,15 @@ def run_live_app(
         events_path=user_paths.events_path,
         screenshots_dir=user_paths.screenshots_dir,
     )
+    arm_gesture_available = controller.arm_gesture in recognizer.labels
+    controller.arm_gesture_available = arm_gesture_available
+    if not arm_gesture_available:
+        msg = (
+            f"Arming gesture '{controller.arm_gesture}' is not in your trained model. "
+            f"Click the preview window and press 'a' to ARM/DISARM, or record '{controller.arm_gesture}' in Add gesture."
+        )
+        logger.warning(msg)
+        print(f"\nNOTE: {msg}\n")
     smoother = PredictionSmoother.from_settings(settings)
 
     cam_idx = camera_index if camera_index is not None else settings.camera_index
@@ -198,6 +207,7 @@ def run_live_app(
                     env_warnings=env_warnings,
                     large_hud=settings.accessibility_mode,
                     arm_gesture=controller.arm_gesture,
+                    arm_gesture_available=arm_gesture_available,
                 )
                 render_hud(mirrored, hud_state)
 
@@ -212,6 +222,8 @@ def run_live_app(
                     toast_until = now_mono + 1.5
                 elif key == ord("r"):
                     controller.reload_mapping()
+                    arm_gesture_available = controller.arm_gesture in recognizer.labels
+                    controller.arm_gesture_available = arm_gesture_available
                     active_toast = f"Reloaded '{controller.active_profile}'"
                     toast_until = now_mono + 1.5
                 elif key == ord("h"):
